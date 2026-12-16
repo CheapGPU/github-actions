@@ -1,0 +1,14 @@
+name: Capture VM console
+description: Capture live VM console logs on the runner and show redacted evidence when the job fails.
+inputs:
+  redactor:
+    description: Executable that accepts --text - and emits only redacted text. Optional for callers that publish structured diagnostics.
+    required: false
+outputs:
+  directory:
+    description: Private runner directory for guest console files ending in .log.
+runs:
+  using: node24
+  main: setup.js
+  post: report.js
+  post-if: failure()
