@@ -1,0 +1,47 @@
+# The envelope carries private values out of band. Only the redacted event is emitted.
+secrets = array!(.secrets)
+private_fields = [
+  "authorization", "proxy-authorization", "cookie", "set-cookie",
+  "password", "client_secret", "api_key", "x-api-key", "access_token",
+  "refresh_token", "id_token", "session_token", "secret_access_key", "x-amz-security-token",
+]
+event = .event
+encode_record = false
+if .decode_json == true && is_string(event) {
+  record, parse_error = parse_json(event)
+  if parse_error == null && (is_object(record) || is_array(record)) {
+    event = record
+    encode_record = true
+  }
+}
+wrapped = map_values({"event": event}, recursive: true) -> |value| {
+  if is_object(value) {
+    for_each(object!(value)) -> |key, item| {
+      if includes(private_fields, downcase(key)) && !is_null(item) {
+        value = set!(value, [key], "[REDACTED]")
+      }
+    }
+    if is_string(value.name) && includes(private_fields, downcase(string!(value.name))) && exists(value.value) {
+      value.value = "[REDACTED]"
+    }
+    value
+  } else if is_string(value) {
+    text = string!(value)
+    for_each(secrets) -> |_index, secret| {
+      text = replace(text, string!(secret), "[REDACTED]")
+    }
+    text = replace(text, r'(?i)([?&](?:x-amz-(?:signature|credential|security-token)|sig|signature|token|access_token|refresh_token|id_token|client_secret|api_key|password)=)[^&#\s"<>\x27]+', "$1[REDACTED]")
+    text = replace(text, r'(?im)(\b(?:proxy-)?authorization:[ \t]*(?:basic|bearer)[ \t]+)[^,\s"<>\x27]+', "$1[REDACTED]")
+    text = replace(text, r'(?im)(\bauthorization:[ \t]*AWS4-HMAC-SHA256[^\r\n]*?\bCredential=)[^,\s]+', "$1[REDACTED]")
+    text = replace(text, r'(?im)(\bauthorization:[ \t]*AWS4-HMAC-SHA256[^\r\n]*?\bSignature=)[^,\s]+', "$1[REDACTED]")
+    text = replace(text, r'(?im)(\b(?:cookie|set-cookie|x-amz-security-token):[ \t]*)[^\r\n]+', "$1[REDACTED]")
+    text = replace(text, r'(\b[a-zA-Z][a-zA-Z0-9+.-]*://)[^@/\s"<>\x27]+@', "$1[REDACTED]@")
+    redact(text, [r'\bcgh_[a-f0-9-]{36}_[a-f0-9]{64}\b'])
+  } else {
+    value
+  }
+}
+if encode_record {
+  wrapped.event = encode_json(wrapped.event)
+}
+. = wrapped

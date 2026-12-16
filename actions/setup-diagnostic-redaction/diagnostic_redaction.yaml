@@ -1,0 +1,22 @@
+sources:
+  diagnostic_input:
+    type: stdin
+    log_namespace: true
+    decoding:
+      codec: json
+    framing:
+      method: newline_delimited
+transforms:
+  redact_diagnostic:
+    type: remap
+    inputs: [diagnostic_input]
+    file: diagnostic_redaction.vrl
+    # A policy error must never forward the unredacted envelope.
+    drop_on_error: true
+    drop_on_abort: true
+sinks:
+  diagnostic_output:
+    type: console
+    inputs: [redact_diagnostic]
+    encoding:
+      codec: json
