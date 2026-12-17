@@ -24,9 +24,21 @@ wrapped = map_values({"event": event}, recursive: true) -> |value| {
     if is_string(value.name) && includes(private_fields, downcase(string!(value.name))) && exists(value.value) {
       value.value = "[REDACTED]"
     }
+    if value."qom-type" == "secret" && value.data != null {
+      value.data = "[REDACTED]"
+    }
     value
   } else if is_string(value) {
-    text = string!(value)
+    # Libvirt logs QEMU -object options as flat JSON, often inside multiline stderr.
+    text = replace_with(string!(value), r'(?P<option>-object[ \t]+\x27?)(?P<json>\{(?:[^{}"\\\r\n]|"(?:[^"\\\r\n]|\\.)*")*\})') -> |argument| {
+      qom, parse_error = parse_json(argument.json)
+      if parse_error == null && qom."qom-type" == "secret" && qom.data != null {
+        qom.data = "[REDACTED]"
+        string!(argument.option) + encode_json(qom)
+      } else {
+        string!(argument.string)
+      }
+    }
     for_each(secrets) -> |_index, secret| {
       text = replace(text, string!(secret), "[REDACTED]")
     }
