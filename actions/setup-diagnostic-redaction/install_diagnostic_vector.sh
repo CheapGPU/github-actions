@@ -14,7 +14,12 @@ if [[ ! -x "$tool" ]]; then
   scratch="$(mktemp -d "$RUNNER_TEMP/vector.XXXXXX")"
   trap 'rm -rf "$scratch"' EXIT
   archive="$scratch/vector.tar.gz"
-  curl --fail --silent --show-error --location --max-time 120 \
+  # The hosted H100 job hit 120 seconds after receiving 92% of the archive
+  # (CheapGPU/virtual-gpu#314). Allow five minutes per transfer and one retry,
+  # starting within 305 seconds, so setup cannot wait indefinitely for the CDN.
+  # Retry a truncated response too. Curl rewrites this named output on retry.
+  curl --fail --silent --show-error --location \
+    --max-time 300 --retry 1 --retry-max-time 305 --retry-all-errors \
     "https://install.datadoghq.com/vector/$version/vector-$version-$target.tar.gz" \
     --output "$archive"
   printf '%s  %s\n' "$sha" "$archive" | sha256sum --check --status
