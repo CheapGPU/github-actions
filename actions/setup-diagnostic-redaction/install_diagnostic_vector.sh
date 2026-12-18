@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Install the immutable release in the existing runner's temporary directory.
 set -euo pipefail
-version=0.63.0
+version=0.64.0
 architecture="$(uname -m)"
 case "$architecture" in
-  x86_64) sha=f55cdc13e8e1f6930ba7e812d7791e0aa443a4caf7e5d830eec4051030d4a52c ;;
-  aarch64) sha=c7f0139eda43604fa2d0beea811c00c48818615747d1ab55720f1be13101fabf ;;
+  x86_64) sha=d84f6c3bf3faa3e07ab9af4149ebf68428ec062d197851078070a87d3895615b ;;
+  aarch64) sha=608693a8282198e7949cda0b3ac4ed0a81442dfc38e0271e71f384f10351d2e2 ;;
   *) echo "Unsupported Linux runner architecture for Vector" >&2; exit 1 ;;
 esac
 target="$architecture-unknown-linux-gnu"
