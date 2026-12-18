@@ -18,22 +18,20 @@ class CpuProfile(NamedTuple):
     qemu_cpu: str = 'host'
 
 
-FIXED_PROFILES = {
+PROFILES = {
     'direct': CpuProfile(2),
-    'nested-vfio': CpuProfile(2, inner_vcpus=1),
-    # Fabric guests write page tables through trapped BARs. Use wide stores.
-    'fabric': CpuProfile(4, qemu_cpu='host,fsrm=off,fsrs=off'),
-    'supplier': CpuProfile(2),
-    'libvirt-fixture': CpuProfile(1),
+    'nested': CpuProfile(2, inner_vcpus=1),
 }
 
 
-def select_profile(name):
-    if name == 'image-validation':
-        return CpuProfile(len(os.sched_getaffinity(0)))
-    if name == 'rental-tailscale':
-        return CpuProfile(min(2, len(os.sched_getaffinity(0))))
-    return FIXED_PROFILES[name]
+def select_profile(name, *, vcpus=None):
+    """Select a KVM topology and optionally set the direct or outer guest size."""
+    profile = PROFILES[name]
+    if vcpus is None:
+        return profile
+    if type(vcpus) is not int or vcpus < 1:
+        raise ValueError('Guest vCPU count must be a positive integer')
+    return profile._replace(vcpus=vcpus)
 
 
 def cpu_limits(membership=Path('/proc/self/cgroup'), root=Path('/sys/fs/cgroup')):
@@ -90,7 +88,7 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     cpu = commands.add_parser('cpu')
     cpu.add_argument('layer', choices=('runner', 'outer'))
-    cpu.add_argument('profile')
+    cpu.add_argument('profile', choices=PROFILES)
     cpu.add_argument('guest_vcpus', type=int)
     domain = commands.add_parser('domain')
     domain.add_argument('identity')

@@ -7,17 +7,14 @@ Reusable GitHub Actions for CI workflows.
 Use `actions/vm-cpu-profiles` to get the `script` output. The Python module
 exports `select_profile(name)` and the QEMU and libvirt KVM CPU settings.
 
-| Profile | vCPUs |
+| Profile | Default vCPUs |
 | --- | --- |
-| `direct` | 2 |
-| `nested-vfio` | 2 outer, 1 inner |
-| `fabric` | 4 |
-| `image-validation` | Runner affinity |
-| `supplier` | 2 |
-| `libvirt-fixture` | 1 |
-| `rental-tailscale` | Runner affinity, capped at 2 |
+| `direct` | 2 in one VM |
+| `nested` | 2 outer, 1 inner |
 
-Use `cpu` to report the selected profile, process affinity and cgroup v2 limits.
+Pass an explicit `vcpus` argument to `select_profile` when a caller needs a
+different direct or outer VM size. Use `cpu` to report the selected topology,
+requested vCPUs, process affinity and cgroup v2 limits.
 Use `domain` on a live or paused libvirt domain to verify the active accelerator
 and vCPU count through QMP. This check requires QEMU 10.2 or newer.
 Each caller chooses its runner and creates its own fixtures.

@@ -14,15 +14,21 @@ spec.loader.exec_module(profile)
 
 
 class VmCpuProfileTests(unittest.TestCase):
-    def test_fixed_and_affinity_based_profiles(self):
-        nested = profile.select_profile('nested-vfio')
-        self.assertEqual((nested.vcpus, nested.inner_vcpus), (2, 1))
-        self.assertEqual(profile.select_profile('fabric').vcpus, 4)
-        with patch.object(profile.os, 'sched_getaffinity', return_value={1, 3, 5}):
-            self.assertEqual(profile.select_profile('image-validation').vcpus, 3)
-            self.assertEqual(profile.select_profile('rental-tailscale').vcpus, 2)
-        with patch.object(profile.os, 'sched_getaffinity', return_value={3}):
-            self.assertEqual(profile.select_profile('rental-tailscale').vcpus, 1)
+    def test_kvm_topology_defaults_are_independent_of_runner_affinity(self):
+        for affinity in ({3}, {0, 1, 2, 3}):
+            with patch.object(profile.os, 'sched_getaffinity', return_value=affinity):
+                direct = profile.select_profile('direct')
+                nested = profile.select_profile('nested')
+                self.assertEqual((direct.vcpus, direct.inner_vcpus), (2, None))
+                self.assertEqual((nested.vcpus, nested.inner_vcpus), (2, 1))
+
+    def test_explicit_vcpu_count_preserves_the_selected_topology(self):
+        for count in (1, 4):
+            self.assertEqual(profile.select_profile('direct', vcpus=count).vcpus, count)
+        nested = profile.select_profile('nested', vcpus=4)
+        self.assertEqual((nested.vcpus, nested.inner_vcpus), (4, 1))
+        with self.assertRaisesRegex(ValueError, 'positive integer'):
+            profile.select_profile('direct', vcpus=0)
 
     def test_cpu_limits_include_parent_limits_even_if_leaf_is_unlimited(self):
         with tempfile.TemporaryDirectory() as tmp:
