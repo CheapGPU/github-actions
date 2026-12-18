@@ -2,6 +2,15 @@
 
 Reusable GitHub Actions for CI workflows.
 
+## Nested KVM profile
+
+Use `actions/nested-kvm` to get the `script` output for single-device nested KVM CI.
+The Python module defines `OUTER_VCPUS` and `INNER_VCPUS` for the two guests.
+Use `cpu` to report the current Linux process's CPU affinity and cgroup v2 limits.
+Use `domain` on a live or paused libvirt domain to verify the active accelerator
+and vCPU count through QMP. This check requires QEMU 10.2 or newer.
+Each caller chooses its runner and creates its own fixtures.
+
 ## Capture VM console
 
 Register the capture before launching QEMU or libvirt. Point the live serial output at a file ending in `.log` under `VM_CONSOLE_DIR`. Each invocation gets its own directory outside the guest. The same path is available as the action's `directory` output.
