@@ -1,14 +1,39 @@
-"""Shared CPU configuration and native checks for single-device nested KVM CI."""
+"""Shared CPU configuration and native KVM checks for VM acceptance."""
 
 import argparse
 import json
 import os
 from pathlib import Path
 import subprocess
+from typing import NamedTuple
 
 
-OUTER_VCPUS = 2
-INNER_VCPUS = 1
+QEMU_KVM_MACHINE = 'q35,accel=kvm'
+LIBVIRT_CPU_MODE = 'host-passthrough'
+
+
+class CpuProfile(NamedTuple):
+    vcpus: int
+    inner_vcpus: int | None = None
+    qemu_cpu: str = 'host'
+
+
+FIXED_PROFILES = {
+    'direct': CpuProfile(2),
+    'nested-vfio': CpuProfile(2, inner_vcpus=1),
+    # Fabric guests write page tables through trapped BARs. Use wide stores.
+    'fabric': CpuProfile(4, qemu_cpu='host,fsrm=off,fsrs=off'),
+    'supplier': CpuProfile(2),
+    'libvirt-fixture': CpuProfile(1),
+}
+
+
+def select_profile(name):
+    if name == 'image-validation':
+        return CpuProfile(len(os.sched_getaffinity(0)))
+    if name == 'rental-tailscale':
+        return CpuProfile(min(2, len(os.sched_getaffinity(0))))
+    return FIXED_PROFILES[name]
 
 
 def cpu_limits(membership=Path('/proc/self/cgroup'), root=Path('/sys/fs/cgroup')):
@@ -32,9 +57,10 @@ def cpu_limits(membership=Path('/proc/self/cgroup'), root=Path('/sys/fs/cgroup')
     return None
 
 
-def report_cpu(layer, guest_vcpus):
+def report_cpu(layer, profile, guest_vcpus):
     print('KVM_CPU ' + json.dumps({
         'layer': layer,
+        'profile': profile,
         'affinity_cpus': len(os.sched_getaffinity(0)),
         'cpu_max': cpu_limits(),
         'requested_guest_vcpus': guest_vcpus,
@@ -64,13 +90,14 @@ def main():
     commands = parser.add_subparsers(dest='command', required=True)
     cpu = commands.add_parser('cpu')
     cpu.add_argument('layer', choices=('runner', 'outer'))
+    cpu.add_argument('profile')
     cpu.add_argument('guest_vcpus', type=int)
     domain = commands.add_parser('domain')
     domain.add_argument('identity')
     domain.add_argument('vcpus', type=int)
     args = parser.parse_args()
     if args.command == 'cpu':
-        report_cpu(args.layer, args.guest_vcpus)
+        report_cpu(args.layer, args.profile, args.guest_vcpus)
     else:
         require_domain(args.identity, args.vcpus)
 

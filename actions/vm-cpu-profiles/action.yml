@@ -1,5 +1,5 @@
-name: Nested KVM profile
-description: Provide the common single-device nested KVM test profile and checks.
+name: VM CPU profiles
+description: Provide common CPU profiles and KVM checks for VM acceptance.
 outputs:
   script:
     description: Absolute path to the Python profile and diagnostic commands.
@@ -9,4 +9,4 @@ runs:
   steps:
     - id: profile
       shell: bash
-      run: printf 'script=%s/nested_kvm.py\n' "$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+      run: printf 'script=%s/vm_cpu_profiles.py\n' "$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
