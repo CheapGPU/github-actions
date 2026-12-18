@@ -16,4 +16,4 @@ jobs:
           persist-credentials: false
       - uses: ./actions/setup-diagnostic-redaction
       - run: node --test tests/capture-vm-console.test.js
-      - run: python3 -m unittest discover -s tests -p test_diagnostic_redaction.py
+      - run: python3 -m unittest discover -s tests

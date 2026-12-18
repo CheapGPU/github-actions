@@ -24,7 +24,10 @@ function setup(t) {
   });
   assert.equal(result.status, 0, result.stderr);
   const directory = fs.readFileSync(path.join(temp, 'state'), 'utf8').trim().split('=')[1];
-  assert.equal(fs.readFileSync(path.join(temp, 'env'), 'utf8'), `VM_CONSOLE_DIR=${directory}\n`);
+  const detector = path.join(action, 'systemd_boot_failure.py');
+  assert.equal(fs.readFileSync(path.join(temp, 'env'), 'utf8'),
+    `VM_CONSOLE_DIR=${directory}\nVM_BOOT_FAILURE_DETECTOR=${detector}\n`);
+  assert.ok(fs.statSync(detector).isFile());
   assert.equal(fs.statSync(directory).mode & 0o777, 0o700);
   return { temp, directory };
 }
