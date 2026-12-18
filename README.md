@@ -2,11 +2,22 @@
 
 Reusable GitHub Actions for CI workflows.
 
-## Nested KVM profile
+## VM CPU profiles
 
-Use `actions/nested-kvm` to get the `script` output for single-device nested KVM CI.
-The Python module defines `OUTER_VCPUS` and `INNER_VCPUS` for the two guests.
-Use `cpu` to report the current Linux process's CPU affinity and cgroup v2 limits.
+Use `actions/vm-cpu-profiles` to get the `script` output. The Python module
+exports `select_profile(name)` and the QEMU and libvirt KVM CPU settings.
+
+| Profile | vCPUs |
+| --- | --- |
+| `direct` | 2 |
+| `nested-vfio` | 2 outer, 1 inner |
+| `fabric` | 4 |
+| `image-validation` | Runner affinity |
+| `supplier` | 2 |
+| `libvirt-fixture` | 1 |
+| `rental-tailscale` | Runner affinity, capped at 2 |
+
+Use `cpu` to report the selected profile, process affinity and cgroup v2 limits.
 Use `domain` on a live or paused libvirt domain to verify the active accelerator
 and vCPU count through QMP. This check requires QEMU 10.2 or newer.
 Each caller chooses its runner and creates its own fixtures.

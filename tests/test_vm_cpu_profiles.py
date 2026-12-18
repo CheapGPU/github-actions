@@ -8,12 +8,22 @@ from unittest.mock import patch
 
 
 spec = importlib.util.spec_from_file_location(
-    'nested_kvm', Path(__file__).parents[1] / 'actions/nested-kvm/nested_kvm.py')
+    'vm_cpu_profiles', Path(__file__).parents[1] / 'actions/vm-cpu-profiles/vm_cpu_profiles.py')
 profile = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(profile)
 
 
-class NestedKvmTests(unittest.TestCase):
+class VmCpuProfileTests(unittest.TestCase):
+    def test_fixed_and_affinity_based_profiles(self):
+        nested = profile.select_profile('nested-vfio')
+        self.assertEqual((nested.vcpus, nested.inner_vcpus), (2, 1))
+        self.assertEqual(profile.select_profile('fabric').vcpus, 4)
+        with patch.object(profile.os, 'sched_getaffinity', return_value={1, 3, 5}):
+            self.assertEqual(profile.select_profile('image-validation').vcpus, 3)
+            self.assertEqual(profile.select_profile('rental-tailscale').vcpus, 2)
+        with patch.object(profile.os, 'sched_getaffinity', return_value={3}):
+            self.assertEqual(profile.select_profile('rental-tailscale').vcpus, 1)
+
     def test_cpu_limits_include_parent_limits_even_if_leaf_is_unlimited(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
