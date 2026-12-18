@@ -1,0 +1,12 @@
+name: Nested KVM profile
+description: Provide the common single-device nested KVM test profile and checks.
+outputs:
+  script:
+    description: Absolute path to the Python profile and diagnostic commands.
+    value: ${{ steps.profile.outputs.script }}
+runs:
+  using: composite
+  steps:
+    - id: profile
+      shell: bash
+      run: printf 'script=%s/nested_kvm.py\n' "$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
