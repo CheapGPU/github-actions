@@ -27,6 +27,12 @@ On job failure, the action can print the final 32 KiB of each log through a call
 
 The action exports `VM_BOOT_FAILURE_DETECTOR` with the path to the bundled Python detector. VM controllers can run it against a fresh serial log for each boot. The detector recognizes a failed `local-fs.target` followed by a reached `emergency.target` in the Ubuntu systemd console. Exit status 0 reports a fixed failure reason, 1 means the log has no conclusive failure, and 2 reports a read or usage error. Python callers can use `detect_boot_failure(path)` directly. The detector reads local evidence and emits no guest log text.
 
+QEMU test controllers that already have a connected Guest Agent can use
+`shutdown_qemu(agent, process)` from `qemu_shutdown.py`. It sends powerdown
+over the existing connection and waits up to 90 seconds for a clean QEMU exit
+after the agent disconnects. The surrounding controller owns cleanup and its
+overall test deadline.
+
 ## Set up diagnostic redaction
 
 This action installs checksum-pinned Vector on Linux x86-64 and ARM64, validates the policy, and sets `CHEAPGPU_DIAGNOSTIC_VECTOR` for subsequent steps. Use the `script` output as the `redactor` input to `capture-vm-console` or call it with `--text -` to redact a text stream. The redactor reads registered tokens and other sensitive values from the calling process's environment and emits only redacted diagnostics.
