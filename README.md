@@ -2,6 +2,37 @@
 
 Reusable GitHub Actions for CI workflows.
 
+## Set up native QEMU or libvirt
+
+`actions/setup-libvirt` installs QEMU on disposable Ubuntu x86-64 runners and
+selects the Azure Ubuntu archive while preserving the suites and signing policy.
+Set `mode: qemu` for a direct QEMU controller. The default `libvirt` mode also
+starts and verifies the system libvirt socket. Use `packages` for additional
+runner packages. The calling workflow owns KVM device permissions and runner
+selection. `actions/setup-ubuntu-mirror` selects the same archive for jobs that
+only need to change the APT mirror.
+
+## Install Rust coverage tools
+
+`actions/setup-rust-coverage` installs `llvm-tools-preview` for the active
+rustup toolchain in the caller's workspace. It verifies the `cargo-llvm-cov`
+archive before installation and adds the tool to `PATH`. The caller controls
+the test command, coverage targets, and report policy.
+
+## Select CI work by changed path
+
+`actions/ci-scope` reads a caller-owned version 1 JSON policy and returns the
+selected jobs as booleans in the `selection` output. Check out the exact
+candidate with its history (`fetch-depth: 0`). Pull requests compare the
+tested merge against its event base. Merge groups compare the whole candidate
+against the queue event base. Empty or unavailable diffs select all work.
+
+Provide `main_branch`, the `jobs` list and ordered `rules` containing `patterns`,
+`jobs` and a `reason`. Use an empty `jobs` list on a rule to skip work for that
+path, and use empty `always_run_on_main_push` and `gated_jobs` lists when the
+caller has no such policy. An unclassified path selects all jobs. The calling
+workflow owns its required checks and release decisions.
+
 ## VM CPU profiles
 
 Use `actions/vm-cpu-profiles` to get the `script` output. The Python module

@@ -1,0 +1,19 @@
+name: Select CI work for the checked-out candidate
+description: Classify an exact pull request or merge queue candidate using a caller-owned policy.
+inputs:
+  policy:
+    description: Path to the caller's JSON scope policy, relative to the checkout.
+    default: .github/ci-scope-policy.json
+outputs:
+  selection:
+    description: JSON object mapping policy job identifiers to booleans.
+    value: ${{ steps.scope.outputs.selection }}
+runs:
+  using: composite
+  steps:
+    - name: Classify candidate changes
+      id: scope
+      shell: bash
+      env:
+        SCOPE_POLICY: ${{ inputs.policy }}
+      run: python3 "$GITHUB_ACTION_PATH/scope.py" "$SCOPE_POLICY"

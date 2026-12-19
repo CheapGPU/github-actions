@@ -1,0 +1,22 @@
+name: Set up native QEMU or libvirt
+description: Install Ubuntu virtualization tools for disposable x86-64 runners.
+inputs:
+  mode:
+    description: Select direct QEMU tools or the system libvirt stack.
+    default: libvirt
+  force-ipv4:
+    description: Use IPv4 for APT on runners whose Ubuntu mirror is unreachable over IPv6.
+    default: 'false'
+  packages:
+    description: Extra Ubuntu package names on one line, separated by spaces.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Install native Ubuntu virtualization tools
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        FORCE_IPV4: ${{ inputs.force-ipv4 }}
+        PACKAGES: ${{ inputs.packages }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh" "$MODE" "$FORCE_IPV4" "$PACKAGES"
