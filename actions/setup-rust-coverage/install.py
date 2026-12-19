@@ -59,9 +59,8 @@ def setup(workspace, tools):
     version = subprocess.check_output([str(executable), "llvm-cov", "--version"], text=True).strip()
     if version != f"cargo-llvm-cov {VERSION}":
         raise ValueError("unexpected coverage binary version")
-    with open(os.environ["GITHUB_PATH"], "a") as output:
-        output.write(str(tools / "bin") + "\n")
     print(f"Verified cargo-llvm-cov {VERSION}")
+    return tools / "bin"
 
 
 if __name__ == "__main__":
@@ -69,4 +68,6 @@ if __name__ == "__main__":
     parser.add_argument("workspace", type=Path)
     parser.add_argument("tools", type=Path)
     args = parser.parse_args()
-    setup(args.workspace, args.tools)
+    binary_directory = setup(args.workspace, args.tools)
+    with open(os.environ["GITHUB_PATH"], "a") as output:
+        output.write(str(binary_directory) + "\n")
