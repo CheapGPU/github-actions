@@ -1,0 +1,8 @@
+name: Select the Azure Ubuntu package mirror
+description: Keep the runner's Ubuntu suites, components and signing policy, and download them over HTTPS from Azure.
+runs:
+  using: composite
+  steps:
+    - name: Configure the Ubuntu archive
+      shell: bash
+      run: sudo /usr/bin/python3 "$GITHUB_ACTION_PATH/configure.py"

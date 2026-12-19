@@ -1,0 +1,15 @@
+name: Install pinned Rust coverage tools
+description: Install llvm-tools-preview and verify the pinned cargo-llvm-cov binary.
+inputs:
+  workspace:
+    description: Cargo workspace in which rustup selects the active toolchain.
+    default: .
+runs:
+  using: composite
+  steps:
+    - name: Install the reviewed coverage tools
+      shell: bash
+      env:
+        WORKSPACE: ${{ inputs.workspace }}
+        COVERAGE_TOOLS: ${{ runner.tool_cache }}/cheapgpu-cargo-llvm-cov/0.9.1
+      run: python3 "$GITHUB_ACTION_PATH/install.py" "$WORKSPACE" "$COVERAGE_TOOLS"
