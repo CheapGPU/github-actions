@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import io
+import os
 from pathlib import Path
 import tarfile
 import tempfile
@@ -15,6 +16,18 @@ spec.loader.exec_module(setup)
 
 
 class CoverageToolTests(unittest.TestCase):
+    def test_install_returns_the_verified_binary_directory_without_ci_outputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            (tools / setup.ARCHIVE).touch()
+            with patch.dict(os.environ, clear=True), patch.object(setup, "unpack") as unpack, \
+                 patch.object(setup.subprocess, "run"), \
+                 patch.object(setup.subprocess, "check_output", return_value=f"cargo-llvm-cov {setup.VERSION}"):
+                self.assertEqual(setup.setup(root, tools), tools / "bin")
+            unpack.assert_called_once_with(tools / setup.ARCHIVE, tools / "bin")
+
     def test_archive_verification_precedes_extraction_and_ignores_other_members(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
