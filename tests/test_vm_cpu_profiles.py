@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -38,23 +39,51 @@ class VmCpuProfileTests(unittest.TestCase):
             self.assertEqual(profile.select_profile(name).qemu_cpu, 'host')
 
     def test_memory_preparation_requires_the_disposable_outer_vm(self):
+        pci = b'<domain><devices><hostdev type="pci"/></devices></domain>'
         with patch.object(profile.os, 'sync') as sync, \
                 patch.object(Path, 'write_text', autospec=True) as write, \
                 patch.object(Path, 'read_text', autospec=True) as sku:
             sku.return_value = 'ordinary VM'
             with self.assertRaisesRegex(RuntimeError, 'disposable outer VM'):
-                profile.prepare_nested_memory()
+                profile.prepare_nested_memory(io.BytesIO(pci))
+            with self.assertRaisesRegex(RuntimeError, 'disposable outer VM'):
+                profile.install_nested_memory_hook()
             sync.assert_not_called()
             write.assert_not_called()
 
             sku.return_value = profile.NESTED_VM_SKU + '\n'
-            profile.prepare_nested_memory()
+            profile.prepare_nested_memory(io.BytesIO(b'<domain><devices><hostdev type="usb"/></devices></domain>'))
+            profile.prepare_nested_memory(io.BytesIO(b'<domain><devices/></domain>'))
+            sync.assert_not_called()
+            write.assert_not_called()
+            profile.prepare_nested_memory(io.BytesIO(pci))
             sku.assert_called_with(Path('/sys/class/dmi/id/product_sku'))
             sync.assert_called_once_with()
             self.assertEqual(write.call_args_list, [
                 call(Path('/proc/sys/vm/drop_caches'), '1'),
                 call(Path('/proc/sys/vm/compact_memory'), '1'),
             ])
+
+    def test_libvirt_hook_runs_only_at_prepare_begin_and_preserves_xml(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hook = Path(tmp) / 'qemu.d' / 'memory'
+            script = Path(tmp) / 'test profile.py'
+            log = Path(tmp) / 'input'
+            script.write_text("import sys, pathlib\n"
+                              "assert sys.argv[1:] == ['prepare-nested-memory']\n"
+                              "pathlib.Path(__file__).with_name('input').write_bytes(sys.stdin.buffer.read())\n")
+            with patch.object(profile, 'MEMORY_HOOK', hook), patch.object(profile, '__file__', script), \
+                    patch.object(profile, 'require_disposable_outer'), patch.object(profile.subprocess, 'run'):
+                profile.install_nested_memory_hook()
+            for operation, phase in [('start', 'begin'), ('release', 'end'), ('prepare', 'end'),
+                                     ('reconnect', 'begin'), ('prepare', 'begin')]:
+                result = subprocess.run([hook, 'arbitrary-domain', operation, phase, '-'],
+                                        input=b'<domain/>', capture_output=True, check=True)
+                self.assertEqual(result.stdout, b'')
+                if (operation, phase) == ('prepare', 'begin'):
+                    self.assertEqual(log.read_bytes(), b'<domain/>')
+                else:
+                    self.assertFalse(log.exists())
 
     def test_cpu_limits_include_parent_limits_even_if_leaf_is_unlimited(self):
         with tempfile.TemporaryDirectory() as tmp:

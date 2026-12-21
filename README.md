@@ -58,11 +58,15 @@ Each caller chooses its runner and creates its own fixtures.
 ### Preparing memory for a nested VM
 
 Set the SMBIOS type 1 SKU to the module's `NESTED_VM_SKU` only on a disposable
-outer CI VM. Inside that VM, call `prepare_nested_memory()` or run
-`python3 vm_cpu_profiles.py prepare-nested-memory` as root after staging the
-disk and before starting the inner VM. The helper verifies the marker, syncs
-writes, frees clean file cache and compacts memory so more guest RAM can use
-large pages. It leaves the kernel's huge page policy unchanged.
+outer CI VM. Inside that VM, call `install_nested_memory_hook()` or run
+`python3 vm_cpu_profiles.py install-nested-memory-hook` once as root after
+starting libvirtd. Keep the verified script at its root-owned path throughout
+the test. The installer reloads libvirtd to discover the new QEMU hook.
+
+At each libvirt `prepare/begin`, the hook checks for a PCI host device in
+the domain XML. For those domains it verifies the marker, syncs writes,
+frees clean file cache and compacts memory before VFIO pins guest RAM.
+It leaves the kernel's huge page policy and the domain XML unchanged.
 
 These operations affect every process in the outer VM. Never mark a runner,
 shared host or customer VM for this operation.

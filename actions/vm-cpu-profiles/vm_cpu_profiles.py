@@ -4,13 +4,17 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
+import sys
 from typing import NamedTuple
+import xml.etree.ElementTree as ET
 
 
 QEMU_KVM_MACHINE = 'q35,accel=kvm'
 LIBVIRT_CPU_MODE = 'host-passthrough'
 NESTED_VM_SKU = 'CheapGPU-Nested-CI'
+MEMORY_HOOK = Path('/etc/libvirt/hooks/qemu.d/40-nested-ci-memory')
 
 
 class CpuProfile(NamedTuple):
@@ -39,12 +43,32 @@ def select_profile(name, *, vcpus=None, virtual_gpu=False):
     return profile._replace(vcpus=vcpus)
 
 
-def prepare_nested_memory():
-    """Prepare the disposable outer VM immediately before allocating guest RAM."""
+def require_disposable_outer():
     # These controls affect the entire running kernel. Refuse an ordinary VM
     # or runner even if this helper was invoked by root.
     if Path('/sys/class/dmi/id/product_sku').read_text().strip() != NESTED_VM_SKU:
         raise RuntimeError('Memory preparation requires a marked disposable outer VM')
+
+
+def install_nested_memory_hook():
+    """Register once in a disposable guest, before defining any test domains."""
+    require_disposable_outer()
+    MEMORY_HOOK.parent.mkdir(parents=True, exist_ok=True)
+    # libvirt chains hook stdout as domain XML. Leave it untouched and never
+    # invoke virsh from inside the synchronous hook.
+    with MEMORY_HOOK.open('x') as hook:
+        hook.write('#!/bin/sh\n'
+                   '[ "$2" = prepare ] && [ "$3" = begin ] || exit 0\n'
+                   f'exec /usr/bin/python3 -I {shlex.quote(str(Path(__file__).resolve()))} prepare-nested-memory\n')
+    MEMORY_HOOK.chmod(0o755)
+    subprocess.run(['systemctl', 'reload', 'libvirtd.service'], check=True, timeout=30)
+
+
+def prepare_nested_memory(domain):
+    """Run at libvirt prepare/begin, only for domains with PCI passthrough."""
+    if ET.parse(domain).find("./devices/hostdev[@type='pci']") is None:
+        return
+    require_disposable_outer()
     # Image preparation leaves cached files competing with large contiguous
     # allocations. Reclaim clean file pages before VFIO pins the guest RAM.
     os.sync()
@@ -108,6 +132,7 @@ def main():
     cpu.add_argument('layer', choices=('runner', 'outer'))
     cpu.add_argument('profile', choices=PROFILES)
     cpu.add_argument('guest_vcpus', type=int)
+    commands.add_parser('install-nested-memory-hook')
     commands.add_parser('prepare-nested-memory')
     domain = commands.add_parser('domain')
     domain.add_argument('identity')
@@ -115,8 +140,10 @@ def main():
     args = parser.parse_args()
     if args.command == 'cpu':
         report_cpu(args.layer, args.profile, args.guest_vcpus)
+    elif args.command == 'install-nested-memory-hook':
+        install_nested_memory_hook()
     elif args.command == 'prepare-nested-memory':
-        prepare_nested_memory()
+        prepare_nested_memory(sys.stdin.buffer)
     else:
         require_domain(args.identity, args.vcpus)
 
