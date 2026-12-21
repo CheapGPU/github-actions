@@ -59,9 +59,9 @@ Each caller chooses its runner and creates its own fixtures.
 
 Set the SMBIOS type 1 SKU to the module's `NESTED_VM_SKU` only on a disposable
 outer CI VM. Inside that VM, call `install_nested_memory_hook()` or run
-`python3 vm_cpu_profiles.py install-nested-memory-hook` once as root after
-starting libvirtd. Keep the verified script at its root-owned path throughout
-the test. The installer reloads libvirtd to discover the new QEMU hook.
+`python3 vm_cpu_profiles.py install-nested-memory-hook` once as root before
+installing libvirt. The daemon discovers the hook at its first startup.
+Keep the verified script at its root-owned path throughout the test.
 
 At each libvirt `prepare/begin`, the hook checks for a PCI host device in
 the domain XML. For those domains it verifies the marker, syncs writes,

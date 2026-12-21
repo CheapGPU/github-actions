@@ -51,7 +51,7 @@ def require_disposable_outer():
 
 
 def install_nested_memory_hook():
-    """Register once in a disposable guest, before defining any test domains."""
+    """Install before the disposable guest's first libvirtd startup."""
     require_disposable_outer()
     MEMORY_HOOK.parent.mkdir(parents=True, exist_ok=True)
     # libvirt chains hook stdout as domain XML. Leave it untouched and never
@@ -61,7 +61,6 @@ def install_nested_memory_hook():
                    '[ "$2" = prepare ] && [ "$3" = begin ] || exit 0\n'
                    f'exec /usr/bin/python3 -I {shlex.quote(str(Path(__file__).resolve()))} prepare-nested-memory\n')
     MEMORY_HOOK.chmod(0o755)
-    subprocess.run(['systemctl', 'reload', 'libvirtd.service'], check=True, timeout=30)
 
 
 def prepare_nested_memory(domain):
