@@ -73,7 +73,7 @@ class VmCpuProfileTests(unittest.TestCase):
                               "assert sys.argv[1:] == ['prepare-nested-memory']\n"
                               "pathlib.Path(__file__).with_name('input').write_bytes(sys.stdin.buffer.read())\n")
             with patch.object(profile, 'MEMORY_HOOK', hook), patch.object(profile, '__file__', script), \
-                    patch.object(profile, 'require_disposable_outer'), patch.object(profile.subprocess, 'run'):
+                    patch.object(profile, 'require_disposable_outer'):
                 profile.install_nested_memory_hook()
             for operation, phase in [('start', 'begin'), ('release', 'end'), ('prepare', 'end'),
                                      ('reconnect', 'begin'), ('prepare', 'begin')]:
