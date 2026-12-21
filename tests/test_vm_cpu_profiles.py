@@ -30,6 +30,13 @@ class VmCpuProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'positive integer'):
             profile.select_profile('direct', vcpus=0)
 
+    def test_virtual_gpu_store_policy_preserves_topology_and_plain_host_cpu(self):
+        for name, count, inner in (('direct', 4, None), ('nested', None, 1)):
+            gpu = profile.select_profile(name, virtual_gpu=True, vcpus=count)
+            self.assertEqual((gpu.vcpus, gpu.inner_vcpus), (count or 2, inner))
+            self.assertEqual(gpu.qemu_cpu, 'host,fsrm=off,fsrs=off')
+            self.assertEqual(profile.select_profile(name).qemu_cpu, 'host')
+
     def test_cpu_limits_include_parent_limits_even_if_leaf_is_unlimited(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
