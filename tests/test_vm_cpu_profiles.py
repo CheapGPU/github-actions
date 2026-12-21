@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 
 spec = importlib.util.spec_from_file_location(
@@ -36,6 +36,25 @@ class VmCpuProfileTests(unittest.TestCase):
             self.assertEqual((gpu.vcpus, gpu.inner_vcpus), (count or 2, inner))
             self.assertEqual(gpu.qemu_cpu, 'host,fsrm=off,fsrs=off')
             self.assertEqual(profile.select_profile(name).qemu_cpu, 'host')
+
+    def test_memory_preparation_requires_the_disposable_outer_vm(self):
+        with patch.object(profile.os, 'sync') as sync, \
+                patch.object(Path, 'write_text', autospec=True) as write, \
+                patch.object(Path, 'read_text', autospec=True) as sku:
+            sku.return_value = 'ordinary VM'
+            with self.assertRaisesRegex(RuntimeError, 'disposable outer VM'):
+                profile.prepare_nested_memory()
+            sync.assert_not_called()
+            write.assert_not_called()
+
+            sku.return_value = profile.NESTED_VM_SKU + '\n'
+            profile.prepare_nested_memory()
+            sku.assert_called_with(Path('/sys/class/dmi/id/product_sku'))
+            sync.assert_called_once_with()
+            self.assertEqual(write.call_args_list, [
+                call(Path('/proc/sys/vm/drop_caches'), '1'),
+                call(Path('/proc/sys/vm/compact_memory'), '1'),
+            ])
 
     def test_cpu_limits_include_parent_limits_even_if_leaf_is_unlimited(self):
         with tempfile.TemporaryDirectory() as tmp:

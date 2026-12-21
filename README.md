@@ -55,6 +55,18 @@ Use `domain` on a live or paused libvirt domain to verify the active accelerator
 and vCPU count through QMP. This check requires QEMU 10.2 or newer.
 Each caller chooses its runner and creates its own fixtures.
 
+### Preparing memory for a nested VM
+
+Set the SMBIOS type 1 SKU to the module's `NESTED_VM_SKU` only on a disposable
+outer CI VM. Inside that VM, call `prepare_nested_memory()` or run
+`python3 vm_cpu_profiles.py prepare-nested-memory` as root after staging the
+disk and before starting the inner VM. The helper verifies the marker, syncs
+writes, frees clean file cache and compacts memory so more guest RAM can use
+large pages. It leaves the kernel's huge page policy unchanged.
+
+These operations affect every process in the outer VM. Never mark a runner,
+shared host or customer VM for this operation.
+
 ## Capture VM console
 
 Register the capture before launching QEMU or libvirt. Point the live serial output at a file ending in `.log` under `VM_CONSOLE_DIR`. Each invocation gets its own directory outside the guest. The same path is available as the action's `directory` output.
