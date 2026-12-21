@@ -44,7 +44,12 @@ exports `select_profile(name)` and the QEMU and libvirt KVM CPU settings.
 | `nested` | 2 outer, 1 inner |
 
 Pass an explicit `vcpus` argument to `select_profile` when a caller needs a
-different direct or outer VM size. Use `cpu` to report the selected topology,
+different direct or outer VM size. Pass `virtual_gpu=True` when the VM uses
+Virtual GPU devices. This selects `host,fsrm=off,fsrs=off` so Linux can fill
+GPU page tables with fewer trapped BAR writes. For nested guests, apply this
+setting on the outer QEMU process and keep libvirt host passthrough inside.
+
+Use `cpu` to report the selected topology,
 requested vCPUs, process affinity and cgroup v2 limits.
 Use `domain` on a live or paused libvirt domain to verify the active accelerator
 and vCPU count through QMP. This check requires QEMU 10.2 or newer.

@@ -24,9 +24,13 @@ PROFILES = {
 }
 
 
-def select_profile(name, *, vcpus=None):
-    """Select a KVM topology and optionally set the direct or outer guest size."""
+def select_profile(name, *, vcpus=None, virtual_gpu=False):
+    """Select the direct or outer KVM CPU model and guest size."""
     profile = PROFILES[name]
+    if virtual_gpu:
+        # Linux can issue one trapped BAR write per byte when filling GPU
+        # page tables. Prefer wide stores. AMD Linux also derives FSRS from FSRM.
+        profile = profile._replace(qemu_cpu='host,fsrm=off,fsrs=off')
     if vcpus is None:
         return profile
     if type(vcpus) is not int or vcpus < 1:
