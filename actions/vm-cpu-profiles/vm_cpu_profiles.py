@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 QEMU_KVM_MACHINE = 'q35,accel=kvm'
 LIBVIRT_CPU_MODE = 'host-passthrough'
+NESTED_VM_SKU = 'CheapGPU-Nested-CI'
 
 
 class CpuProfile(NamedTuple):
@@ -36,6 +37,19 @@ def select_profile(name, *, vcpus=None, virtual_gpu=False):
     if type(vcpus) is not int or vcpus < 1:
         raise ValueError('Guest vCPU count must be a positive integer')
     return profile._replace(vcpus=vcpus)
+
+
+def prepare_nested_memory():
+    """Prepare the disposable outer VM immediately before allocating guest RAM."""
+    # These controls affect the entire running kernel. Refuse an ordinary VM
+    # or runner even if this helper was invoked by root.
+    if Path('/sys/class/dmi/id/product_sku').read_text().strip() != NESTED_VM_SKU:
+        raise RuntimeError('Memory preparation requires a marked disposable outer VM')
+    # Image preparation leaves cached files competing with large contiguous
+    # allocations. Reclaim clean file pages before VFIO pins the guest RAM.
+    os.sync()
+    Path('/proc/sys/vm/drop_caches').write_text('1')
+    Path('/proc/sys/vm/compact_memory').write_text('1')
 
 
 def cpu_limits(membership=Path('/proc/self/cgroup'), root=Path('/sys/fs/cgroup')):
@@ -94,12 +108,15 @@ def main():
     cpu.add_argument('layer', choices=('runner', 'outer'))
     cpu.add_argument('profile', choices=PROFILES)
     cpu.add_argument('guest_vcpus', type=int)
+    commands.add_parser('prepare-nested-memory')
     domain = commands.add_parser('domain')
     domain.add_argument('identity')
     domain.add_argument('vcpus', type=int)
     args = parser.parse_args()
     if args.command == 'cpu':
         report_cpu(args.layer, args.profile, args.guest_vcpus)
+    elif args.command == 'prepare-nested-memory':
+        prepare_nested_memory()
     else:
         require_domain(args.identity, args.vcpus)
 
