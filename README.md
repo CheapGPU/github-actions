@@ -58,6 +58,19 @@ On job failure, the action can print the final 32 KiB of each log through a call
 
 The action exports `VM_BOOT_FAILURE_DETECTOR` with the path to the bundled Python detector. VM controllers can run it against a fresh serial log for each boot. The detector recognizes a failed `local-fs.target` followed by `emergency.target`, or a systemd manager startup failure followed by PID 1 freezing execution. Exit status 0 reports a fixed failure reason, 1 means the log has no conclusive failure, and 2 reports a read or usage error. Python callers can use `detect_boot_failure(path)` directly. The detector reads local evidence and emits no guest log text.
 
+The same directory contains `qemu_shutdown.py`. Controllers can use
+`VmPhases(now, overall_deadline, boot_seconds=...)` with monotonic timestamps.
+Call `advance(phase, now)` on observed boundaries and enforce `deadline` on
+each wait. Inspect `phase` and `durations(now)` on success or failure.
+The initial boot has a caller-selected readiness budget. For a warm restart,
+pass `reboot=True` and advance to `boot` at the outgoing kernel's restart
+signal. The outgoing guest has 90 seconds to reach that boundary.
+The `test` phase uses the remaining overall budget. Advance to `finalize` at
+script completion and `shutdown` at the poweroff request. Each of these last
+two phases has a 90-second limit, capped by the original overall deadline.
+Duplicate and late signals cannot extend a wait. The caller validates the
+guest result and process exit separately.
+
 QEMU test controllers that already have a connected Guest Agent can use
 `shutdown_qemu(agent, process)` from `qemu_shutdown.py`. It sends powerdown
 over the existing connection and waits up to 90 seconds for a clean QEMU exit
