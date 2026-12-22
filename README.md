@@ -71,26 +71,30 @@ It leaves the kernel's huge page policy and the domain XML unchanged.
 These operations affect every process in the outer VM. Never mark a runner,
 shared host or customer VM for this operation.
 
-## Retry a slow first VFIO cycle
+## Retry a slow nested VM boot
 
-Call [vfio-acceptance.yml](.github/workflows/vfio-acceptance.yml) once per
-nested test case. Pass a GitHub-hosted `runner` label, the per-job
-`timeout-minutes`, and two strings, `scenario` and `build`. The workflow
-checks out the caller's revision on each runner with read-only permissions.
-The caller supplies `.github/actions/run-vm-acceptance` in that checkout.
+Call [nested-vm.yml](.github/workflows/nested-vm.yml) once per case. Supply
+the runner label, per-job timeout, checkpoint, scenario and original build
+references. Limit the calling job to the permissions required by the test.
+Each job checks out the same commit and runs its
+`.github/actions/run-vm-acceptance` action with `scenario`, `build` and
+`checkpoint-seconds`. The default revision is the caller's commit. Use
+`virtual-gpu` with an explicit revision for external Virtual GPU tests.
 
-The action receives the same `scenario` and `build` on each attempt. It also
-receives `first-pci-seconds` (60). Start this clock at the first GPU PCI
-domain wait. Keep the existing overall deadline. After the VM releases the
-device, return the action output `result=first-pci-timeout` only when this
-shorter deadline expired. Preserve the diagnostics in the job log and
-summary. Return `result=passed` only after the entire case has passed and
-its evidence is available. Fail the action for all other errors.
+| Checkpoint | Eligible timeout | Action result |
+| --- | --- | --- |
+| `first-pci` | First PCI wait exceeds the supplied 60 seconds | `first-pci-timeout` |
+| `first-boot` | First inner guest misses the test's own boot readiness deadline | `first-boot-timeout` |
 
-A first-cycle timeout schedules a new job for the same case, up to two
-retries. Each job keeps its own log. A third timeout, a missing result or
-an unrecognized result fails the workflow. The workflow never requests a
-CPU vendor or reruns a publishing job.
+The action must confirm cleanup and preserve diagnostics before reporting
+a timeout. Keep the original overall deadline. Return `passed` only after
+all checks succeed. Fail other errors, including later boot failures,
+shutdown errors and unconfirmed writes.
+
+The workflow schedules up to two fresh jobs for the same case. Each keeps
+its own log. A third timeout, missing result or mismatched checkpoint fails
+the workflow. Only a passing attempt runs **Confirm nested VM acceptance**.
+Keep publication outside the retried job.
 
 ## Capture VM console
 

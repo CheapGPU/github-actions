@@ -1,0 +1,110 @@
+name: Nested VM acceptance
+
+on:
+  workflow_call:
+    inputs:
+      checkpoint:
+        description: First nested milestone (first-pci or first-boot).
+        type: string
+        required: true
+      revision:
+        description: Exact acceptance source commit when different from the caller.
+        type: string
+        default: ''
+      virtual-gpu:
+        description: Load the public Virtual GPU action at the specified revision for external callers.
+        type: boolean
+        default: false
+      runner:
+        description: Runner label for each attempt.
+        type: string
+        required: true
+      timeout-minutes:
+        description: Existing job budget for a complete attempt.
+        type: number
+        required: true
+      scenario:
+        description: Caller-defined case to run unchanged on each runner.
+        type: string
+        required: true
+      build:
+        description: Caller-defined artifact references for the original build.
+        type: string
+        required: true
+
+# Inherit only the permissions granted to the calling job. Some callers
+# verify private build artifacts. The scheduler needs no Actions write token.
+
+jobs:
+  first:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    outputs: &decision
+      retry: ${{ steps.decision.outputs.retry }}
+    steps: &attempt
+      - name: Validate the nested checkpoint and immutable checkout
+        shell: bash
+        env:
+          MILESTONE: ${{ inputs.checkpoint }}
+          REVISION: ${{ inputs.revision || github.sha }}
+        run: |
+          [[ "$MILESTONE" == first-pci || "$MILESTONE" == first-boot ]]
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.virtual-gpu && 'CheapGPU/virtual-gpu' || github.repository }}
+          ref: ${{ inputs.revision || github.sha }}
+          # The original source can precede the workflow commit.
+          fetch-depth: ${{ inputs.revision != '' && !inputs.virtual-gpu && '0' || '1' }}
+          persist-credentials: false
+      - name: Run nested VM acceptance
+        id: acceptance
+        uses: ./.github/actions/run-vm-acceptance
+        with:
+          scenario: ${{ inputs.scenario }}
+          build: ${{ inputs.build }}
+          # Across 83 hosted trials the first GPU PCI cycle took at most 19.4 s
+          # on passing jobs and over 100 s on failures (CheapGPU/virtual-gpu#380).
+          checkpoint-seconds: ${{ inputs.checkpoint == 'first-pci' && '60' || '' }}
+      - name: Validate the attempt result
+        id: decision
+        shell: bash
+        env:
+          CHECKPOINT: ${{ inputs.checkpoint }}
+          RESULT: ${{ steps.acceptance.outputs.result }}
+        run: |
+          case "$RESULT" in
+            passed) ;;
+            "$CHECKPOINT-timeout")
+              if [[ "$GITHUB_JOB" != first && "$GITHUB_JOB" != second ]]; then
+                echo '::error::Nested VM checkpoint timed out on all three runners.'
+                exit 1
+              fi
+              echo '::warning::Nested VM checkpoint timed out. Retrying this case on a fresh runner.'
+              echo 'retry=true' >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo '::error::Missing or invalid nested VM acceptance result.'
+              exit 1
+              ;;
+          esac
+      # Release verification distinguishes a real pass from a successful handoff.
+      - name: Confirm nested VM acceptance
+        if: steps.acceptance.outputs.result == 'passed'
+        shell: bash
+        run: echo 'Nested VM acceptance passed.'
+
+  second:
+    needs: first
+    if: needs.first.outputs.retry == 'true'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    outputs: *decision
+    steps: *attempt
+
+  last:
+    needs: second
+    if: needs.second.outputs.retry == 'true'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps: *attempt
