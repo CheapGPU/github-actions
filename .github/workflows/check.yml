@@ -17,3 +17,11 @@ jobs:
       - uses: ./actions/setup-diagnostic-redaction
       - run: node --test tests/capture-vm-console.test.js
       - run: python3 -m unittest discover -s tests
+
+  vfio-retry:
+    uses: ./.github/workflows/vfio-acceptance.yml
+    with:
+      runner: ubuntu-latest
+      timeout-minutes: 5
+      scenario: slow PCI
+      build: ${{ github.sha }}

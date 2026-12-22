@@ -1,0 +1,32 @@
+name: Exercise the VFIO caller contract
+description: Test two timeout handoffs followed by a successful case without a GPU.
+inputs:
+  scenario:
+    description: Test case identifier
+    required: true
+  build:
+    description: Test build identifier
+    required: true
+  first-pci-seconds:
+    description: Time budget passed to the caller
+    required: true
+outputs:
+  result:
+    description: Simulated domain result
+    value: ${{ steps.simulate.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - id: simulate
+      shell: bash
+      env:
+        SCENARIO: ${{ inputs.scenario }}
+        BUILD: ${{ inputs.build }}
+        SECONDS_LIMIT: ${{ inputs.first-pci-seconds }}
+      run: |
+        [[ "$SCENARIO" == 'slow PCI' && "$BUILD" == "$GITHUB_SHA" && "$SECONDS_LIMIT" == 60 ]]
+        case "$GITHUB_JOB" in
+          first|second) echo 'result=first-pci-timeout' >> "$GITHUB_OUTPUT" ;;
+          last) echo 'result=passed' >> "$GITHUB_OUTPUT" ;;
+          *) exit 1 ;;
+        esac
