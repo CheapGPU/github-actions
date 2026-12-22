@@ -131,12 +131,14 @@ This action installs checksum-pinned Vector on Linux x86-64 and ARM64, validates
 
 Use `actions/check-tool-versions` after checking out a consumer. Pin that
 action and all other actions and reusable workflows from this repository to
-the same full commit. The check reads tracked workflows and composite actions.
+the current full commit of `main`. Each check reads the [GitHub Git reference](https://docs.github.com/en/rest/git/refs#get-a-reference)
+once and rejects a stale checker even when all pins agree. A failed lookup stops
+validation. The check reads tracked workflows and composite actions.
 It also compares every tracked `vm-tools.json` with the CPU, shutdown and
-boot detector files included in the checked-out action. No network lookup or
-execution of the consumer's code is required.
+boot detector files included in the checked-out action. It does not execute consumer code.
+Generating a lock with `--print-vm-lock` works offline.
 
-To update, check out the reviewed release in the tools repository. From
+To update, check out the reviewed main commit in the tools repository. From
 the consumer, run the following with `tools` set to that checkout and
 `lock` set to the existing VM lock file. Use the printed commit for all
 workflow references as well as the check itself.
@@ -150,6 +152,7 @@ python3 -I "$tools/actions/check-tool-versions/check.py" --revision "$revision"
 
 For offline copies, track `.github/ci-tool-copies.json` mapping each local
 path to its source relative to `actions/`, for example
-`{"scripts/scope.py":"ci-scope/scope.py"}`. The optional
-`additional-pins` input checks specific actions outside this repository.
-Use one `owner/repository/path@commit` per line.
+`{"scripts/scope.py":"ci-scope/scope.py"}`. To check another source,
+pass `additional-main` as `owner/repository@commit` with the full SHA resolved
+by a trusted workflow at run time. This checks every action and reusable
+workflow from that repository. No additional repository is queried.
