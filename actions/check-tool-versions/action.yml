@@ -1,0 +1,15 @@
+name: Check shared CI tools
+description: Check action revisions, VM downloads and vendored copies against this checkout.
+inputs:
+  additional-pins:
+    description: Additional action paths with full commit SHAs, one path@revision per line.
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Verify workflow and local tool versions
+      shell: bash
+      env:
+        TOOLS_REVISION: ${{ github.action_ref }}
+        EXTRA_PINS: ${{ inputs.additional-pins }}
+      run: python3 -I "$GITHUB_ACTION_PATH/check.py" --revision "$TOOLS_REVISION" --additional-pins "$EXTRA_PINS"

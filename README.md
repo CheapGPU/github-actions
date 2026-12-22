@@ -126,3 +126,30 @@ overall test deadline.
 ## Set up diagnostic redaction
 
 This action installs checksum-pinned Vector on Linux x86-64 and ARM64, validates the policy, and sets `CHEAPGPU_DIAGNOSTIC_VECTOR` for subsequent steps. Use the `script` output as the `redactor` input to `capture-vm-console` or call it with `--text -` to redact a text stream. The redactor reads registered tokens and other sensitive values from the calling process's environment and emits only redacted diagnostics.
+
+## Check shared CI tool versions
+
+Use `actions/check-tool-versions` after checking out a consumer. Pin that
+action and all other actions and reusable workflows from this repository to
+the same full commit. The check reads tracked workflows and composite actions.
+It also compares every tracked `vm-tools.json` with the CPU, shutdown and
+boot detector files included in the checked-out action. No network lookup or
+execution of the consumer's code is required.
+
+To update, check out the reviewed release in the tools repository. From
+the consumer, run the following with `tools` set to that checkout and
+`lock` set to the existing VM lock file. Use the printed commit for all
+workflow references as well as the check itself.
+
+```bash
+revision=$(git -C "$tools" rev-parse HEAD)
+echo "$revision"
+python3 -I "$tools/actions/check-tool-versions/check.py" --revision "$revision" --print-vm-lock > "$lock"
+python3 -I "$tools/actions/check-tool-versions/check.py" --revision "$revision"
+```
+
+For offline copies, track `.github/ci-tool-copies.json` mapping each local
+path to its source relative to `actions/`, for example
+`{"scripts/scope.py":"ci-scope/scope.py"}`. The optional
+`additional-pins` input checks specific actions outside this repository.
+Use one `owner/repository/path@commit` per line.
