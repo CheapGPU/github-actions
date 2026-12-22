@@ -71,6 +71,27 @@ It leaves the kernel's huge page policy and the domain XML unchanged.
 These operations affect every process in the outer VM. Never mark a runner,
 shared host or customer VM for this operation.
 
+## Retry a slow first VFIO cycle
+
+Call [vfio-acceptance.yml](.github/workflows/vfio-acceptance.yml) once per
+nested test case. Pass a GitHub-hosted `runner` label, the per-job
+`timeout-minutes`, and two strings, `scenario` and `build`. The workflow
+checks out the caller's revision on each runner with read-only permissions.
+The caller supplies `.github/actions/run-vm-acceptance` in that checkout.
+
+The action receives the same `scenario` and `build` on each attempt. It also
+receives `first-pci-seconds` (60). Start this clock at the first GPU PCI
+domain wait. Keep the existing overall deadline. After the VM releases the
+device, return the action output `result=first-pci-timeout` only when this
+shorter deadline expired. Preserve the diagnostics in the job log and
+summary. Return `result=passed` only after the entire case has passed and
+its evidence is available. Fail the action for all other errors.
+
+A first-cycle timeout schedules a new job for the same case, up to two
+retries. Each job keeps its own log. A third timeout, a missing result or
+an unrecognized result fails the workflow. The workflow never requests a
+CPU vendor or reruns a publishing job.
+
 ## Capture VM console
 
 Register the capture before launching QEMU or libvirt. Point the live serial output at a file ending in `.log` under `VM_CONSOLE_DIR`. Each invocation gets its own directory outside the guest. The same path is available as the action's `directory` output.
