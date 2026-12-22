@@ -1,10 +1,12 @@
-"""Validate a consumer against the immutable public action checkout."""
+"""Validate a consumer against the current main commits of its action sources."""
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
+from urllib.request import Request, urlopen
 
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -26,23 +28,39 @@ def vm_lock(revision):
     }}
 
 
-def pins_from(text):
-    pins = {}
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        name, _, revision = line.strip().rpartition('@')
-        if not name or not SHA.fullmatch(revision) or name.lower() in pins:
-            raise ValueError('Expected one action@commit per line')
-        pins[name.lower()] = revision
-    return pins
+def public_main():
+    # Only query this fixed public source. Other repositories resolve their own
+    # main inside their workflow, without passing us any cross-repository token.
+    request = Request(f'https://api.github.com/repos/{REPOSITORY}/git/ref/heads/main')
+    if token := os.environ.get('GITHUB_TOKEN'):
+        request.add_unredirected_header('Authorization', f'Bearer {token}')
+    try:
+        with urlopen(request) as response:
+            ref = json.load(response)
+        commit = ref['object']
+        if (ref['ref'] == 'refs/heads/main' and commit['type'] == 'commit'
+                and SHA.fullmatch(commit['sha'])):
+            return commit['sha']
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise SystemExit(f'Cannot resolve {REPOSITORY} main ({error})') from error
+    raise SystemExit(f'Invalid main reference for {REPOSITORY}')
 
 
 def check(root, revision, additional):
     """Read data only. Never import or run anything in the candidate."""
     if not SHA.fullmatch(revision):
         raise ValueError('Pin the checker to a full commit SHA')
-    pins = pins_from(additional)
+    upstream = public_main()
+    # An indirect caller may have no reference to the checker in its checkout.
+    # Its stale tool files cannot establish the hashes of the current release.
+    if revision != upstream:
+        return [f'Update {REPOSITORY}/actions/check-tool-versions from {revision} to {upstream} (main)']
+    sources = {REPOSITORY.lower(): upstream}
+    if additional:
+        repo, _, sha = additional.lower().partition('@')
+        if not re.fullmatch(r'[\w.-]+/[\w.-]+', repo) or repo in sources or not SHA.fullmatch(sha):
+            raise ValueError('Expected an additional main as owner/repository@full-commit-SHA')
+        sources[repo] = sha
     paths = subprocess.check_output(['git', 'ls-files', '-z'], cwd=root)
     tracked = set(paths.decode().split('\0')) - {''}
     errors = []
@@ -63,8 +81,8 @@ def check(root, revision, additional):
                          if not line.lstrip().startswith('#'))
         for match in USES.finditer(text):
             action, actual = match.groups()
-            key = action.lower()
-            expected = revision if key.startswith(REPOSITORY.lower() + '/') else pins.get(key)
+            repository = '/'.join(action.lower().split('/', 2)[:2])
+            expected = sources.get(repository)
             if expected and actual != expected:
                 errors.append(f'{name}: pin {action} to {expected}')
 
@@ -87,7 +105,7 @@ def check(root, revision, additional):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--revision', required=True)
-    parser.add_argument('--additional-pins', default='')
+    parser.add_argument('--additional-main', default='')
     parser.add_argument('--print-vm-lock', action='store_true')
     args = parser.parse_args()
     if not SHA.fullmatch(args.revision):
@@ -95,7 +113,7 @@ def main():
     if args.print_vm_lock:
         print(json.dumps(vm_lock(args.revision), indent=2))
         return
-    errors = check(Path.cwd(), args.revision, args.additional_pins)
+    errors = check(Path.cwd(), args.revision, args.additional_main)
     if errors:
         raise SystemExit('\n'.join(errors))
     print('Checked shared CI tools at', args.revision)
