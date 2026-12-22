@@ -1,4 +1,4 @@
-name: Exercise the VFIO caller contract
+name: Exercise the nested VM caller contract
 description: Test two timeout handoffs followed by a successful case without a GPU.
 inputs:
   scenario:
@@ -7,9 +7,9 @@ inputs:
   build:
     description: Test build identifier
     required: true
-  first-pci-seconds:
-    description: Time budget passed to the caller
-    required: true
+  checkpoint-seconds:
+    description: Shorter PCI budget when applicable
+    required: false
 outputs:
   result:
     description: Simulated domain result
@@ -22,11 +22,16 @@ runs:
       env:
         SCENARIO: ${{ inputs.scenario }}
         BUILD: ${{ inputs.build }}
-        SECONDS_LIMIT: ${{ inputs.first-pci-seconds }}
+        SECONDS_LIMIT: ${{ inputs.checkpoint-seconds }}
       run: |
-        [[ "$SCENARIO" == 'slow PCI' && "$BUILD" == "$GITHUB_SHA" && "$SECONDS_LIMIT" == 60 ]]
+        [[ "$BUILD" == "$GITHUB_SHA" ]]
+        case "$SCENARIO" in
+          first-pci) [[ "$SECONDS_LIMIT" == 60 ]] ;;
+          first-boot) [[ -z "$SECONDS_LIMIT" ]] ;;
+          *) exit 1 ;;
+        esac
         case "$GITHUB_JOB" in
-          first|second) echo 'result=first-pci-timeout' >> "$GITHUB_OUTPUT" ;;
+          first|second) echo "result=$SCENARIO-timeout" >> "$GITHUB_OUTPUT" ;;
           last) echo 'result=passed' >> "$GITHUB_OUTPUT" ;;
           *) exit 1 ;;
         esac

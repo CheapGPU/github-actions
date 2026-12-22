@@ -18,10 +18,14 @@ jobs:
       - run: node --test tests/capture-vm-console.test.js
       - run: python3 -m unittest discover -s tests
 
-  vfio-retry:
-    uses: ./.github/workflows/vfio-acceptance.yml
+  nested-retry:
+    strategy:
+      matrix:
+        checkpoint: [first-pci, first-boot]
+    uses: ./.github/workflows/nested-vm.yml
     with:
       runner: ubuntu-latest
       timeout-minutes: 5
-      scenario: slow PCI
+      checkpoint: ${{ matrix.checkpoint }}
+      scenario: ${{ matrix.checkpoint }}
       build: ${{ github.sha }}
