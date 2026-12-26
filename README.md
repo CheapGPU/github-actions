@@ -14,10 +14,9 @@ only need to change the APT mirror.
 
 ## Install Rust coverage tools
 
-`actions/setup-rust-coverage` installs `llvm-tools-preview` for the active
-rustup toolchain in the caller's workspace. It verifies the `cargo-llvm-cov`
-archive before installation and adds the tool to `PATH`. The caller controls
-the test command, coverage targets, and report policy.
+Use the [public Rust coverage setup action](https://github.com/tonypottera24/github-actions/tree/24e5ac8bb901aae6aa7cd604e9e6ee582d8afd28/actions/setup-rust-coverage)
+to install `llvm-tools-preview` and the verified `cargo-llvm-cov` binary for
+the caller's workspace.
 
 ## Select CI work by changed path
 
