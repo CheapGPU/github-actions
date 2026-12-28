@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -106,6 +107,47 @@ def report_cpu(layer, profile, guest_vcpus):
     }), flush=True)
 
 
+def cpu_identity():
+    """Read only the runner-visible identity from the native CPU inventory."""
+    identity = {'vendor': None, 'model_name': None}
+    try:
+        result = subprocess.run(['lscpu', '--json', '--hierarchic=never'], check=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                env={**os.environ, 'LC_ALL': 'C'}, timeout=3)
+        rows = json.loads(result.stdout)['lscpu']
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
+        return identity
+    if not isinstance(rows, list):
+        return identity
+
+    values = {row['field']: row.get('data') for row in rows
+              if isinstance(row, dict) and isinstance(row.get('field'), str)}
+    fields = {'Vendor ID:': ('vendor', r'[A-Za-z0-9]{1,20}'),
+              'Model name:': ('model_name', r'[A-Za-z0-9][A-Za-z0-9 .@(),_+-]{0,110}')}
+    for label, (key, pattern) in fields.items():
+        value = values.get(label)
+        if isinstance(value, str) and re.fullmatch(pattern, value):
+            identity[key] = value
+    return identity
+
+
+def report_runner():
+    """Record observations before package setup or VM launch can fail."""
+    try:
+        limits = cpu_limits()
+    except OSError:
+        limits = None
+    kvm = Path('/dev/kvm')
+    print('VM_RUNNER ' + json.dumps({
+        **cpu_identity(),
+        'kernel': os.uname().release,
+        'affinity_cpus': len(os.sched_getaffinity(0)),
+        'cpu_max': limits,
+        'kvm_device': kvm.is_char_device(),
+        'kvm_access': os.access(kvm, os.R_OK | os.W_OK),
+    }), flush=True)
+
+
 def require_domain(identity, vcpus):
     def query(command):
         result = subprocess.run(
@@ -131,6 +173,7 @@ def main():
     cpu.add_argument('layer', choices=('runner', 'outer'))
     cpu.add_argument('profile', choices=PROFILES)
     cpu.add_argument('guest_vcpus', type=int)
+    commands.add_parser('runner')
     commands.add_parser('install-nested-memory-hook')
     commands.add_parser('prepare-nested-memory')
     domain = commands.add_parser('domain')
@@ -139,6 +182,8 @@ def main():
     args = parser.parse_args()
     if args.command == 'cpu':
         report_cpu(args.layer, args.profile, args.guest_vcpus)
+    elif args.command == 'runner':
+        report_runner()
     elif args.command == 'install-nested-memory-hook':
         install_nested_memory_hook()
     elif args.command == 'prepare-nested-memory':

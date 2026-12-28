@@ -70,3 +70,8 @@ class VirtualizationSetupTests(unittest.TestCase):
         result, calls = self.run_setup(fail_command='update')
         self.assertEqual(result.returncode, 19)
         self.assertEqual(calls, [['apt-get', '-o', 'Acquire::ForceIPv4=true', 'update', '--error-on=any']])
+        line, = [line for line in result.stdout.splitlines() if line.startswith('VM_RUNNER ')]
+        observation = json.loads(line.removeprefix('VM_RUNNER '))
+        self.assertIn('model_name', observation)
+        self.assertGreater(observation['affinity_cpus'], 0)
+        self.assertIsInstance(observation['kvm_device'], bool)

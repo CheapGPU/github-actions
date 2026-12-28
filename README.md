@@ -12,6 +12,12 @@ runner packages. The calling workflow owns KVM device permissions and runner
 selection. `actions/setup-ubuntu-mirror` selects the same archive for jobs that
 only need to change the APT mirror.
 
+Before installing packages, `setup-libvirt` emits one `VM_RUNNER` record with
+the runner-visible CPU vendor and model, kernel, CPU affinity and cgroup limits,
+and the current job user's KVM device access. Both setup modes report it. A
+CPU identity that cannot be read appears as `null`. A runner's CPU record
+describes that execution layer, while guest diagnostics describe their own layer.
+
 ## Install Rust coverage tools
 
 Use the [public Rust coverage setup action](https://github.com/tonypottera24/github-actions/tree/24e5ac8bb901aae6aa7cd604e9e6ee582d8afd28/actions/setup-rust-coverage)
