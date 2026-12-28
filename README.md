@@ -105,7 +105,9 @@ Keep publication outside the retried job.
 
 Register the capture before launching QEMU or libvirt. Point the live serial output at a file ending in `.log` under `VM_CONSOLE_DIR`. Each invocation gets its own directory outside the guest. The same path is available as the action's `directory` output.
 
-On job failure, the action can print the final 32 KiB of each log through a caller-supplied redactor. The redactor must support `--text -` and return only approved text. A caller can use its own structured diagnostics and omit the redactor. Guest files stay on the runner and the VM controller owns its deadline and exit status.
+At the first failure, the VM controller can write the original error and its stage, VM role, and native status to `VM_FIRST_FAILURE_LOG`. Write a single diagnostic record before cleanup and keep the first record if cleanup also fails. The path is in the same private runner directory as the console files.
+
+The action prints the first failure record and the complete lines in the final 32 KiB of each console log when a job fails or the shared nested workflow hands a timed-out attempt to the next runner. The caller-supplied redactor must support `--text -` and return only approved text. A caller can use its own structured diagnostics and omit the redactor. Guest files stay on the runner and the VM controller owns its deadline and exit status.
 
 The action exports `VM_BOOT_FAILURE_DETECTOR` with the path to the bundled Python detector. VM controllers can run it against a fresh serial log for each boot. The detector recognizes a failed `local-fs.target` followed by `emergency.target`, or a systemd manager startup failure followed by PID 1 freezing execution. Exit status 0 reports a fixed failure reason, 1 means the log has no conclusive failure, and 2 reports a read or usage error. Python callers can use `detect_boot_failure(path)` directly. The detector reads local evidence and emits no guest log text.
 
