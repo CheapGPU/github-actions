@@ -17,6 +17,15 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Prepare the shared redactor for the first boot handoff
+      if: github.job == 'first' && inputs.scenario == 'first-boot'
+      id: redaction
+      uses: ./actions/setup-diagnostic-redaction
+    - name: Capture the first boot handoff evidence
+      if: github.job == 'first' && inputs.scenario == 'first-boot'
+      uses: ./actions/capture-vm-console
+      with:
+        redactor: ${{ steps.redaction.outputs.script }}
     - id: simulate
       shell: bash
       env:
@@ -30,6 +39,10 @@ runs:
           first-boot) [[ -z "$SECONDS_LIMIT" ]] ;;
           *) exit 1 ;;
         esac
+        if [[ "$GITHUB_JOB:$SCENARIO" == first:first-boot ]]; then
+          printf 'VM_TEST_FIRST_FAILURE: controlled readiness deadline with test token cgh_12345678-1234-1234-1234-123456789abc_%064d\n' 0 >> "$VM_FIRST_FAILURE_LOG"
+          printf '%s\n' 'VM_TEST_CONSOLE: probe stopped and removed' >> "$VM_CONSOLE_DIR/probe.log"
+        fi
         case "$GITHUB_JOB" in
           first|second) echo "result=$SCENARIO-timeout" >> "$GITHUB_OUTPUT" ;;
           last) echo 'result=passed' >> "$GITHUB_OUTPUT" ;;

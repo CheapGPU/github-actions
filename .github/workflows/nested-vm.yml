@@ -68,11 +68,17 @@ jobs:
           checkpoint-seconds: ${{ inputs.checkpoint == 'first-pci' && '60' || '' }}
       - name: Validate the attempt result
         id: decision
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           CHECKPOINT: ${{ inputs.checkpoint }}
+          OUTCOME: ${{ steps.acceptance.outcome }}
           RESULT: ${{ steps.acceptance.outputs.result }}
         run: |
+          printf 'Nested VM attempt %s: acceptance step %s\n' "$GITHUB_JOB" "$OUTCOME"
+          if [[ "$OUTCOME" != success ]]; then
+            exit 1
+          fi
           case "$RESULT" in
             passed) ;;
             "$CHECKPOINT-timeout")
@@ -81,6 +87,7 @@ jobs:
                 exit 1
               fi
               echo '::warning::Nested VM checkpoint timed out. Retrying this case on a fresh runner.'
+              echo 'VM_CONSOLE_RETRY=true' >> "$GITHUB_ENV"
               echo 'retry=true' >> "$GITHUB_OUTPUT"
               ;;
             *)
