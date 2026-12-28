@@ -1,5 +1,5 @@
 name: Set up native QEMU or libvirt
-description: Install Ubuntu virtualization tools for disposable x86-64 runners.
+description: Record runner capabilities and install Ubuntu virtualization tools for disposable x86-64 runners.
 inputs:
   mode:
     description: Select direct QEMU tools or the system libvirt stack.

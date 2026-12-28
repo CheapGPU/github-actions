@@ -96,6 +96,26 @@ class VmCpuProfileTests(unittest.TestCase):
             self.assertEqual(profile.cpu_limits(membership, root),
                              ['max 100000', '50000 100000'])
 
+    def test_runner_identity_selects_only_native_cpu_fields(self):
+        for vendor, model in [('AuthenticAMD', 'AMD EPYC 9454P 48-Core Processor'),
+                              ('GenuineIntel', 'Intel(R) Xeon(R) 6973P-C')]:
+            with self.subTest(vendor=vendor):
+                result = subprocess.CompletedProcess([], 0, json.dumps({'lscpu': [
+                    {'field': 'Vendor ID:', 'data': vendor},
+                    {'field': 'Model name:', 'data': model},
+                    {'field': 'Unrelated:', 'data': 'synthetic-private-value'},
+                ]}).encode())
+                with patch.object(profile.subprocess, 'run', return_value=result):
+                    self.assertEqual(profile.cpu_identity(), {'vendor': vendor, 'model_name': model})
+
+    def test_runner_identity_can_be_unavailable_without_dumping_native_output(self):
+        missing = {'vendor': None, 'model_name': None}
+        with patch.object(profile.subprocess, 'run', side_effect=subprocess.TimeoutExpired('lscpu', 3)):
+            self.assertEqual(profile.cpu_identity(), missing)
+        result = subprocess.CompletedProcess([], 0, b'{"lscpu":[{"field":"Model name:","data":"bad\\nrow"}]}')
+        with patch.object(profile.subprocess, 'run', return_value=result):
+            self.assertEqual(profile.cpu_identity(), missing)
+
     def test_libvirt_requires_active_kvm_and_the_requested_vcpu_count(self):
         def response(value):
             return subprocess.CompletedProcess([], 0, json.dumps({'return': value}))

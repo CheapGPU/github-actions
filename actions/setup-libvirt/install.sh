@@ -23,7 +23,9 @@ for package in "${extra_packages[@]}"; do
   [[ "$package" =~ ^[a-z0-9][a-z0-9+.-]*$ ]] || { echo 'Invalid extra APT package name.' >&2; exit 1; }
 done
 
-sudo /usr/bin/python3 "$(dirname -- "$0")/../setup-ubuntu-mirror/configure.py"
+action_dir=$(dirname -- "$0")
+/usr/bin/python3 -I "$action_dir/../vm-cpu-profiles/vm_cpu_profiles.py" runner
+sudo /usr/bin/python3 "$action_dir/../setup-ubuntu-mirror/configure.py"
 # Stop after any failed index download so APT cannot install from stale indexes.
 sudo "${apt[@]}" update --error-on=any
 sudo env DEBIAN_FRONTEND=noninteractive "${apt[@]}" install --yes --no-install-recommends \
