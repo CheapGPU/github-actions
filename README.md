@@ -60,6 +60,21 @@ Use `domain` on a live or paused libvirt domain to verify the active accelerator
 and vCPU count through QMP. This check requires QEMU 10.2 or newer.
 Each caller chooses its runner and creates its own fixtures.
 
+### Guest network readiness
+
+Keep the guest's network wait unchanged for ordinary networking. For a
+restricted VM with a local IPv4 network and no DNS, pass the profile module's
+`IPV4_WAIT_CREDENTIAL` as one SMBIOS type 11 OEM string. This waits for a
+routable IPv4 address before network-dependent services start. A default
+route is unnecessary. Only use `NO_NIC_WAIT_CREDENTIAL` for a guest without
+a network interface.
+
+Use `-smbios type=11,value=<credential>` with QEMU or one `sysinfo/oemStrings/entry`
+with libvirt and SMBIOS mode `sysinfo`. Both values use a
+[systemd unit drop-in](https://www.freedesktop.org/software/systemd/man/259/systemd-debug-generator.html#systemd.unit-dropin.*)
+for that VM. They require systemd 256 or newer and leave the guest's network
+configuration and the hypervisor's forwarding policy unchanged.
+
 ### Preparing memory for a nested VM
 
 Set the SMBIOS type 1 SKU to the module's `NESTED_VM_SKU` only on a disposable
