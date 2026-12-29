@@ -1,3 +1,5 @@
+import base64
+import configparser
 import importlib.util
 import io
 import json
@@ -15,6 +17,24 @@ spec.loader.exec_module(profile)
 
 
 class VmCpuProfileTests(unittest.TestCase):
+    def test_network_profiles_deliver_distinct_systemd_dropins_over_smbios(self):
+        # Check the wire format consumed by systemd, including the repeated
+        # ExecStart required to clear earlier wait commands in a drop-in.
+        def decode(credential):
+            name, payload = credential.split('=', 1)
+            self.assertEqual(name, 'io.systemd.credential.binary:systemd.unit-dropin.'
+                                   'systemd-networkd-wait-online.service')
+            return base64.b64decode(payload, validate=True).decode('ascii')
+
+        isolated = decode(profile.IPV4_WAIT_CREDENTIAL)
+        self.assertEqual(isolated.splitlines()[0], '[Service]')
+        commands = [line.removeprefix('ExecStart=') for line in isolated.splitlines()
+                    if line.startswith('ExecStart=')]
+        self.assertEqual(commands, ['', '/usr/lib/systemd/systemd-networkd-wait-online --ipv4 -o routable'])
+        offline = configparser.ConfigParser()
+        offline.read_string(decode(profile.NO_NIC_WAIT_CREDENTIAL))
+        self.assertEqual(offline['Unit']['ConditionVirtualization'], '!vm')
+
     def test_kvm_topology_defaults_are_independent_of_runner_affinity(self):
         for affinity in ({3}, {0, 1, 2, 3}):
             with patch.object(profile.os, 'sched_getaffinity', return_value=affinity):

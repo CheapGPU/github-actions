@@ -1,6 +1,7 @@
-"""Shared CPU configuration and native KVM checks for VM acceptance."""
+"""Shared VM acceptance profiles and native KVM checks."""
 
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,25 @@ QEMU_KVM_MACHINE = 'q35,accel=kvm'
 LIBVIRT_CPU_MODE = 'host-passthrough'
 NESTED_VM_SKU = 'CheapGPU-Nested-CI'
 MEMORY_HOOK = Path('/etc/libvirt/hooks/qemu.d/40-nested-ci-memory')
+
+
+def _wait_online_dropin(contents):
+    # SMBIOS type 11 carries a single string. Encode the multiline drop-in so
+    # both QEMU and libvirt deliver it unchanged to systemd-debug-generator.
+    return ('io.systemd.credential.binary:systemd.unit-dropin.systemd-networkd-wait-online.service='
+            + base64.b64encode(contents.encode('ascii')).decode('ascii'))
+
+
+# Restricted networks need an address for forwarded peers but supply no DNS.
+# Replace Netplan's DNS check while keeping the service and its failure status.
+IPV4_WAIT_CREDENTIAL = _wait_online_dropin(
+    '[Service]\n'
+    'ExecStart=\n'
+    'ExecStart=/usr/lib/systemd/systemd-networkd-wait-online --ipv4 -o routable\n'
+)
+# With no NIC the stock wait can only time out. Skip it for this VM boot
+# without replacing the vendor unit with an empty unit file.
+NO_NIC_WAIT_CREDENTIAL = _wait_online_dropin('[Unit]\nConditionVirtualization=!vm\n')
 
 
 class CpuProfile(NamedTuple):
