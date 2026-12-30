@@ -36,7 +36,7 @@ runs:
         [[ "$BUILD" == "$GITHUB_SHA" ]]
         case "$SCENARIO" in
           first-pci) [[ "$SECONDS_LIMIT" == 60 ]] ;;
-          first-boot) [[ -z "$SECONDS_LIMIT" ]] ;;
+          first-boot|runner-apt) [[ -z "$SECONDS_LIMIT" ]] ;;
           *) exit 1 ;;
         esac
         if [[ "$GITHUB_JOB:$SCENARIO" == first:first-boot ]]; then
