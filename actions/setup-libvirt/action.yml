@@ -29,4 +29,5 @@ runs:
         FORCE_IPV4: ${{ inputs.force-ipv4 }}
         PACKAGES: ${{ inputs.packages }}
       run: |
-        bash "$GITHUB_ACTION_PATH/install.sh" "$MODE" "$FORCE_IPV4" "$PACKAGES"
+        /usr/bin/python3 -I "$GITHUB_ACTION_PATH/../setup-ubuntu-mirror/install.py" \
+          "$MODE" "$FORCE_IPV4" "$PACKAGES" "$APT_DOWNLOAD_SECONDS"

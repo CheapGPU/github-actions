@@ -20,6 +20,13 @@ without installing software. The caller must then skip the workload and return
 that result to the scheduler. APT errors and installation failures fail the
 step. Leave the input empty for callers without a scheduler.
 
+`actions/setup-playwright-deps` uses the same download budget. Set
+`directory` to the workspace after `npm ci` and pass `apt-download-seconds`.
+The runner user runs the locked Chromium dependency dry run against fresh
+indexes. Only validated package names go to APT. Use `mode: libvirt` for
+a combined VM and browser job so the two share one refresh and download.
+Install the browser binary separately after a `ready` result.
+
 Before installing packages, `setup-libvirt` emits one `VM_RUNNER` record with
 the runner-visible CPU vendor and model, kernel, CPU affinity and cgroup limits,
 and the current job user's KVM device access. Both setup modes report it. A

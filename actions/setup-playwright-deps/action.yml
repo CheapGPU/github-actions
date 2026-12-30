@@ -1,0 +1,38 @@
+name: Install Ubuntu dependencies for Playwright Chromium
+description: Resolve the locked CLI's missing packages and fetch them within the runner deadline.
+inputs:
+  directory:
+    description: Workspace with Playwright installed by npm ci.
+    required: true
+  mode:
+    description: Use chromium for a browser alone or libvirt to install the system VM stack alongside it.
+    default: chromium
+  force-ipv4:
+    description: Use IPv4 for APT on runners whose Ubuntu mirror is unreachable over IPv6.
+    default: 'false'
+  packages:
+    description: Extra Ubuntu package names on one line, separated by spaces.
+    default: ''
+  apt-download-seconds:
+    description: Combined index and archive download budget in seconds.
+    required: true
+outputs:
+  result:
+    description: ready after installation, or runner-apt-timeout when the caller requested a download budget.
+    value: ${{ steps.install.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - name: Install Chromium system dependencies
+      id: install
+      shell: bash
+      env:
+        APT_DOWNLOAD_SECONDS: ${{ inputs.apt-download-seconds }}
+        DIRECTORY: ${{ inputs.directory }}
+        MODE: ${{ inputs.mode }}
+        FORCE_IPV4: ${{ inputs.force-ipv4 }}
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        [[ -n "$DIRECTORY" && ( "$MODE" == chromium || "$MODE" == libvirt ) ]]
+        /usr/bin/python3 -I "$GITHUB_ACTION_PATH/../setup-ubuntu-mirror/install.py" \
+          "$MODE" "$FORCE_IPV4" "$PACKAGES" "$APT_DOWNLOAD_SECONDS" "$DIRECTORY"

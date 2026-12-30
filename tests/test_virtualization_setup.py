@@ -1,14 +1,16 @@
+import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 class VirtualizationSetupTests(unittest.TestCase):
-    def run_setup(self, mode="libvirt", fail_command="", ipv4="true", extra="", budget="", block=""):
-        script = Path(__file__).parents[1] / "actions/setup-libvirt/install.sh"
+    def run_setup(self, mode="libvirt", fail_command="", ipv4="true", extra="", budget="", block="", cli=None):
+        script = Path(__file__).parents[1] / "actions/setup-ubuntu-mirror/install.py"
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             calls = root / 'calls.jsonl'
@@ -27,14 +29,23 @@ class VirtualizationSetupTests(unittest.TestCase):
                 'raise SystemExit(19 if os.environ["FAIL_COMMAND"] in sys.argv else 0)\n')
             sudo.chmod(0o755)
             (root / 'apt-get').symlink_to(sudo)
-            result = subprocess.run(['bash', str(script), mode, ipv4, extra],
+            command = ["/usr/bin/python3", "-I", str(script), mode, ipv4, extra, budget]
+            if cli:
+                workspace = root / "console fixture"
+                path = workspace / "node_modules/playwright/cli.js"
+                path.parent.mkdir(parents=True)
+                path.write_text("require('node:assert').deepStrictEqual(process.argv.slice(2), "
+                                "['install-deps', '--dry-run', 'chromium']);\n"
+                                f"console.log({json.dumps(cli[1])}); process.exitCode = {cli[0]};")
+                command.append(str(workspace))
+            result = subprocess.run(command,
                 env={**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'],
                      'APT_DOWNLOAD_SECONDS': budget, 'BLOCK': block, 'GITHUB_OUTPUT': str(output),
                      'SETUP_CALLS': str(calls), 'FAIL_COMMAND': fail_command},
                 capture_output=True, text=True, timeout=10)
             commands = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
             if commands:
-                self.assertEqual(commands.pop(0), ["/usr/bin/python3", str(script.parent / "../setup-ubuntu-mirror/configure.py")])
+                self.assertEqual(commands.pop(0), ["/usr/bin/python3", str(script.parent / "configure.py")])
             result.outputs = output.read_text().splitlines() if output.exists() else []
             return result, commands
 
@@ -73,6 +84,23 @@ class VirtualizationSetupTests(unittest.TestCase):
         self.assertEqual(fetch[fetch.index('install'):], install[install.index('install'):])
         self.assertEqual(install[-2:], ['curl', 'python3'])
 
+    def test_only_the_transfers_spend_the_same_deadline(self):
+        path = Path(__file__).parents[1] / "actions/setup-ubuntu-mirror/install.py"
+        spec = importlib.util.spec_from_file_location("installer", path)
+        installer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(installer)
+        with (patch.object(installer.time, "monotonic", side_effect=[0, 87, 300, 320]),
+              patch.object(installer, "chromium_packages", return_value=["fonts-unifont"]),
+              patch.object(installer.subprocess, "run") as run,
+              patch.object(installer, "output") as output):
+            run.return_value.returncode = 0
+            installer.install("chromium", "false", "", "120", ".")
+            _, refresh, download, install = [call.args[0] for call in run.call_args_list]
+            self.assertIn("120.000000s", refresh)
+            self.assertIn("33.000000s", download)
+            self.assertNotIn("timeout", install)
+            output.assert_called_once_with("ready")
+
     def test_only_download_expiry_requests_another_runner(self):
         for phase in ('update', '--download-only'):
             with self.subTest(phase=phase):
@@ -86,6 +114,42 @@ class VirtualizationSetupTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 19, result.stderr)
                 self.assertEqual(result.outputs, [])
                 self.assertIn(phase, calls[-1])
+
+    def test_locked_chromium_dependencies_share_the_vm_download(self):
+        cli = (1, "Missing system dependencies (2):\n  fonts-unifont\n  libglib2.0-0t64:amd64")
+        result, calls = self.run_setup(extra="libvirt-dev", budget="120", cli=cli)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        refresh, fetch, install, start, verify = calls
+        self.assertIn("update", refresh)
+        self.assertIn("libvirt-daemon-system", fetch)
+        self.assertEqual(fetch[-3:], ["libvirt-dev", "fonts-unifont", "libglib2.0-0t64:amd64"])
+        self.assertEqual(install[-3:], fetch[-3:])
+        self.assertIn("--no-download", install)
+        self.assertIn("systemctl", start)
+        self.assertIn("virsh", verify)
+        self.assertEqual(result.outputs, ["result=ready"])
+        result, calls = self.run_setup("chromium", budget="1", block="--download-only", cli=cli)
+        self.assertEqual(result.outputs, ["result=runner-apt-timeout"])
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("qemu-system-x86", calls[-1])
+
+    def test_browser_without_missing_packages_only_refreshes_indexes(self):
+        result, calls = self.run_setup("chromium", budget="120",
+            cli=(0, "All system dependencies are installed."))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.outputs, ["result=ready"])
+        self.assertEqual(len(calls), 1)
+        self.assertIn("update", calls[0])
+
+    def test_unrecognized_or_failed_cli_cannot_request_a_retry_or_install(self):
+        for cli in [(1, "Missing system dependencies (1):\n  --untrusted"),
+                    (1, "Missing system dependencies (2):\n  curl"),
+                    (124, "Missing system dependencies (1):\n  curl"), (0, "")]:
+            with self.subTest(cli=cli):
+                result, calls = self.run_setup("chromium", budget="120", cli=cli)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.outputs, [])
+                self.assertEqual(len(calls), 1)
 
     def test_invalid_package_cannot_change_apt_options(self):
         result, calls = self.run_setup('qemu', extra='--allow-unauthenticated')
