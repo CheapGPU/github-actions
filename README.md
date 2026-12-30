@@ -83,19 +83,26 @@ with libvirt and SMBIOS mode `sysinfo`. Both values use a
 for that VM. They require systemd 256 or newer and leave the guest's network
 configuration and the hypervisor's forwarding policy unchanged.
 
-### Scheduled updates on disposable Ubuntu disks
+### Disposable VM test runtime
 
-Include the profile module's `MASK_APT_TIMERS` as one entry in NoCloud
-`bootcmd` on each disposable Ubuntu test disk, including nested guests.
-Run the shell fragment `CHECK_APT_TIMERS` before starting the workload or
-reporting readiness on each boot. Propagate a failed check through the
-guest's normal result path. A failed cloud-init boot command alone may
-still let later modules run.
+The action's `runtime` output is a standalone Python module. Load it from the
+same pinned checkout as `script`. Use `overlay` to create a fresh qcow2 disk
+and `seed_iso` to write a NoCloud seed. The seed installs the scheduled APT
+timer mask automatically. Include an inner seed as a payload when nesting.
 
-These settings prevent a missed daily package update from starting during
-a test or holding a shutdown inhibitor. Explicit APT commands and services
-remain available. Keep the runner, published images and production seeds
-unchanged.
+* Use `serial_test` for one-shot workloads. It checks both timers before
+  execution, reports the exit code to the serial port and signals poweroff.
+  For a persistent service, use `checked` around the per-boot proof.
+* Use `qemu_command` with the selected CPU profile and the workload's devices.
+  Use `managed_process` for serial tests or `agent_vm` for QGA tests. The
+  latter synchronizes once, checks cloud-init and verifies the timers before
+  yielding the guest. Shut it down with `shutdown_qemu` from the console action.
+* For a byte-verified rental seed, use `immutable_seed=True` on the disposable
+  test disk. The agent stops the timers before masking them. Image builders
+  must use `builder=True` and keep the distribution's scheduled updates intact.
+* For libvirt domains use `start_domain`, `wait_for` and `remove_domain`.
+  The caller supplies the domain XML, readiness observation and deadlines.
+  Record the first failure before removing test disks.
 
 ### Preparing memory for a nested VM
 

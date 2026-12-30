@@ -13,6 +13,7 @@ SOURCE = Path(__file__).resolve().parents[2]
 REPOSITORY = 'CheapGPU/github-actions'
 SHA = re.compile(r'[0-9a-f]{40}')
 VM_TOOLS = (
+    'vm-cpu-profiles/vm_test.py',
     'vm-cpu-profiles/vm_cpu_profiles.py',
     'capture-vm-console/qemu_shutdown.py',
     'capture-vm-console/systemd_boot_failure.py',
