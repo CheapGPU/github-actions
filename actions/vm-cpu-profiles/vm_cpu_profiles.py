@@ -38,6 +38,22 @@ IPV4_WAIT_CREDENTIAL = _wait_online_dropin(
 NO_NIC_WAIT_CREDENTIAL = _wait_online_dropin('[Unit]\nConditionVirtualization=!vm\n')
 
 
+# On short-lived Ubuntu test disks, a missed daily run can catch up during
+# shutdown. Leave the services available for deliberate package operations.
+_APT_TIMERS = ('apt-daily.timer', 'apt-daily-upgrade.timer')
+MASK_APT_TIMERS = ['systemctl', 'mask', '--now', *_APT_TIMERS]
+# cloud-init can continue after bootcmd fails. Check the effective state
+# before accepting a boot, including on restored test disks.
+CHECK_APT_TIMERS = f"""for timer in {' '.join(_APT_TIMERS)}; do
+    if [ "$(systemctl show -P LoadState "$timer")" != masked ] ||
+       [ "$(systemctl show -P ActiveState "$timer")" != inactive ]; then
+        echo "Expected $timer to be masked and inactive" >&2
+        exit 1
+    fi
+done
+"""
+
+
 class CpuProfile(NamedTuple):
     vcpus: int
     inner_vcpus: int | None = None
