@@ -1,6 +1,7 @@
 """Select the Azure archive on disposable Ubuntu CI runners."""
-from pathlib import Path
+
 import re
+from pathlib import Path
 
 AZURE = "https://azure.archive.ubuntu.com/ubuntu"
 ARCHIVE = re.compile(

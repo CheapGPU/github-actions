@@ -1,9 +1,8 @@
 import runpy
-from pathlib import Path
 import subprocess
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
-
 
 module = runpy.run_path(
     str(Path(__file__).parents[1] / "actions/capture-vm-console/qemu_shutdown.py")
@@ -40,7 +39,9 @@ class VmPhaseTests(unittest.TestCase):
         self.assertFalse(timer.advance("test", 840))
         self.assertFalse(timer.advance("shutdown", 850))
         self.assertEqual(timer.deadline, 927)
-        self.assertEqual(timer.durations(839), {"boot": 40, "test": 796, "finalize": 1, "shutdown": 2})
+        self.assertEqual(
+            timer.durations(839), {"boot": 40, "test": 796, "finalize": 1, "shutdown": 2}
+        )
 
     def test_missing_intermediate_markers_still_respect_the_original_limit(self):
         timer = VmPhases(0, 100, boot_seconds=300)

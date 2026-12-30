@@ -2,13 +2,16 @@
 """Identify terminal systemd boot failures in a live VM console."""
 
 import argparse
-from pathlib import Path
 import re
-
+from pathlib import Path
 
 CONTROL_SEQUENCE = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]")
-LOCAL_FILESYSTEMS_FAILED = re.compile(rb"\[\s*DEPEND\s*\] Dependency failed for local-fs\.target - .+\.")
-BOOT_MOUNT_FAILED = re.compile(rb"\[\s*(?:DEPEND|FAILED)\s*\] (?:Dependency failed for|Failed to mount) boot\.mount - .+\.")
+LOCAL_FILESYSTEMS_FAILED = re.compile(
+    rb"\[\s*DEPEND\s*\] Dependency failed for local-fs\.target - .+\."
+)
+BOOT_MOUNT_FAILED = re.compile(
+    rb"\[\s*(?:DEPEND|FAILED)\s*\] (?:Dependency failed for|Failed to mount) boot\.mount - .+\."
+)
 EMERGENCY_TARGET_REACHED = re.compile(rb"\[\s*OK\s*\] Reached target emergency\.target - .+\.")
 MANAGER_FAILED = b"[!!!!!!] Failed to start up manager."
 PID1_FROZEN = re.compile(rb"(?:\[\s*\d+\.\d+\]\s+)?systemd\[1\]: Freezing execution\.")
