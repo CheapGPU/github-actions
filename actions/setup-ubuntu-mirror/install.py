@@ -1,28 +1,35 @@
 """Bound APT transfers on disposable runners, leaving dpkg outside the timer."""
 
 import os
-from pathlib import Path
 import platform
 import re
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 
 def chromium_packages(directory):
     # Run the locked CLI as the workspace user against the refreshed indexes.
     report = subprocess.run(
         ["node", "node_modules/playwright/cli.js", "install-deps", "--dry-run", "chromium"],
-        cwd=directory, stdout=subprocess.PIPE, text=True, env={**os.environ, "LC_ALL": "C"},
+        cwd=directory,
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "LC_ALL": "C"},
     )
     lines = report.stdout.splitlines()
     if report.returncode == 0 and lines == ["All system dependencies are installed."]:
         return []
     names = lines[1:]
-    if (report.returncode != 1 or not names
-            or lines[0] != f"Missing system dependencies ({len(names)}):"
-            or not all(re.fullmatch(r"  [a-z0-9][a-z0-9.+-]*[a-z0-9](?::amd64)?", name)
-                       for name in names)):
+    if (
+        report.returncode != 1
+        or not names
+        or lines[0] != f"Missing system dependencies ({len(names)}):"
+        or not all(
+            re.fullmatch(r"  [a-z0-9][a-z0-9.+-]*[a-z0-9](?::amd64)?", name) for name in names
+        )
+    ):
         raise SystemExit("Cannot resolve Chromium dependencies from the locked Playwright CLI.")
     return [name.strip() for name in names]
 
@@ -72,9 +79,9 @@ def install(mode, ipv4, extra, seconds, directory=""):
         # APT's transport timeout doesn't bound a transfer that keeps making progress.
         start = time.monotonic()
         if remaining > 0.000001:
-            status = subprocess.run([
-                "sudo", "timeout", "--kill-after=10s", f"{remaining:.6f}s", *apt, *args
-            ]).returncode
+            status = subprocess.run(
+                ["sudo", "timeout", "--kill-after=10s", f"{remaining:.6f}s", *apt, *args]
+            ).returncode
             remaining -= time.monotonic() - start
             if status == 0:
                 return True

@@ -14,6 +14,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Python for lint
+        id: lint-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+          # Keep the runner's interpreter available to the other steps.
+          update-environment: 'false'
+      - name: Set up uv for lint
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.11.15'
+          python-version: ${{ steps.lint-python.outputs.python-version }}
+          require-checksums: true
+          enable-cache: true
+          cache-dependency-glob: requirements-lint.txt
+          # Separate downloads by uv release and lockfile.
+          cache-suffix: uv-0.11.15
+      - name: Install the locked linter
+        env:
+          UV_PYTHON: ${{ steps.lint-python.outputs.python-path }}
+        run: |
+          uv venv --no-python-downloads .venv
+          uv pip sync --python .venv/bin/python --require-hashes requirements-lint.txt
+      - name: Check Python formatting and lint
+        uses: tonypottera24/github-actions/actions/check-python-quality@d59a3c4b2a7b2e40676744bdf70c6e36f1426256
+        with:
+          ruff-executable: .venv/bin/ruff
+
       - uses: ./actions/setup-diagnostic-redaction
       - run: node --test tests/capture-vm-console.test.js
       - run: python3 -m unittest discover -s tests

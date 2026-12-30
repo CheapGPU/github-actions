@@ -1,24 +1,23 @@
 """Prepare and supervise disposable QEMU and libvirt test guests."""
 
 import base64
-from contextlib import contextmanager
 import json
 import os
-from pathlib import Path
 import select
 import socket
 import subprocess
 import sys
 import time
-
+from contextlib import contextmanager
+from pathlib import Path
 
 # On short-lived Ubuntu test disks, a missed daily run can catch up during
 # shutdown. Leave the services available for deliberate package operations.
-_APT_TIMERS = ('apt-daily.timer', 'apt-daily-upgrade.timer')
-MASK_APT_TIMERS = ['systemctl', 'mask', '--now', *_APT_TIMERS]
+_APT_TIMERS = ("apt-daily.timer", "apt-daily-upgrade.timer")
+MASK_APT_TIMERS = ["systemctl", "mask", "--now", *_APT_TIMERS]
 # cloud-init can continue after bootcmd fails. Check the effective state
 # before accepting a boot, including on restored test disks.
-CHECK_APT_TIMERS = f"""for timer in {' '.join(_APT_TIMERS)}; do
+CHECK_APT_TIMERS = f"""for timer in {" ".join(_APT_TIMERS)}; do
     if [ "$(systemctl show -P LoadState "$timer")" != masked ] ||
        [ "$(systemctl show -P ActiveState "$timer")" != inactive ]; then
         echo "Expected $timer to be masked and inactive" >&2
@@ -32,15 +31,26 @@ def overlay(base, target, *, size=None):
     """Only write to a new test disk. Preserve the caller's base and capacity."""
     if os.path.lexists(target):
         raise FileExistsError(target)
-    command = ["qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2",
-               "-b", str(Path(base).resolve()), str(target)]
+    command = [
+        "qemu-img",
+        "create",
+        "-q",
+        "-f",
+        "qcow2",
+        "-F",
+        "qcow2",
+        "-b",
+        str(Path(base).resolve()),
+        str(target),
+    ]
     if size:
         command.append(size)
     subprocess.run(command, check=True, timeout=60)
 
 
-def seed_iso(directory, output, instance, *, config, hostname=None, network=None,
-             payload=(), builder=False):
+def seed_iso(
+    directory, output, instance, *, config, hostname=None, network=None, payload=(), builder=False
+):
     """Write a NoCloud seed. payload=None includes a dedicated staging tree."""
     data = dict(config)
     if not builder:
@@ -61,9 +71,25 @@ def seed_iso(directory, output, instance, *, config, hostname=None, network=None
     # Staged trees can include an inner seed. Never include sibling disks
     # from a working directory when the caller selected individual files.
     inputs = ["."] if payload is None else [*files, *payload]
-    subprocess.run(["xorriso", "-as", "mkisofs", "-quiet", "-volid", "cidata",
-                    "-joliet", "-rock", "-output", str(output.resolve()), *inputs],
-                   cwd=directory, check=True, timeout=60, capture_output=True)
+    subprocess.run(
+        [
+            "xorriso",
+            "-as",
+            "mkisofs",
+            "-quiet",
+            "-volid",
+            "cidata",
+            "-joliet",
+            "-rock",
+            "-output",
+            str(output.resolve()),
+            *inputs,
+        ],
+        cwd=directory,
+        check=True,
+        timeout=60,
+        capture_output=True,
+    )
     return output
 
 
@@ -77,8 +103,9 @@ def serial_test(command, *, result, poweroff, started=None):
     commands = []
     if started:
         commands.append(f"printf '\\n{started}\\n' >/dev/ttyS0 || true")
-    commands.append(f"{checked('exec ' + command)}; rc=$?; "
-                    f"printf '\\n{result}=%s\\n' \"$rc\" >/dev/ttyS0")
+    commands.append(
+        f"{checked('exec ' + command)}; rc=$?; printf '\\n{result}=%s\\n' \"$rc\" >/dev/ttyS0"
+    )
     return {
         "runcmd": commands,
         "power_state": {
@@ -100,17 +127,41 @@ def user_network(profiles, *, nic, restricted=False):
     return args
 
 
-def qemu_command(machine, profile, *, memory, disk, seed, serial, network,
-                 disk_options="", devices=(), system_disk=None, defaults=False):
-    command = ["qemu-system-x86_64", "-machine", machine, "-cpu", profile.qemu_cpu,
-               "-smp", str(profile.vcpus), "-m", memory, "-display", "none",
-               "-monitor", "none", "-serial", serial]
+def qemu_command(
+    machine,
+    profile,
+    *,
+    memory,
+    disk,
+    seed,
+    serial,
+    network,
+    disk_options="",
+    devices=(),
+    system_disk=None,
+    defaults=False,
+):
+    command = [
+        "qemu-system-x86_64",
+        "-machine",
+        machine,
+        "-cpu",
+        profile.qemu_cpu,
+        "-smp",
+        str(profile.vcpus),
+        "-m",
+        memory,
+        "-display",
+        "none",
+        "-monitor",
+        "none",
+        "-serial",
+        serial,
+    ]
     if not defaults:
         command.append("-nodefaults")
-    command.extend(system_disk or [
-        "-drive", f"file={disk},if=virtio,format=qcow2{disk_options}"])
-    command += ["-drive", f"file={seed},if=virtio,format=raw,readonly=on",
-                *network, *devices]
+    command.extend(system_disk or ["-drive", f"file={disk},if=virtio,format=qcow2{disk_options}"])
+    command += ["-drive", f"file={seed},if=virtio,format=raw,readonly=on", *network, *devices]
     return command
 
 
@@ -201,7 +252,9 @@ class GuestAgent:
         return self.read_response(name)
 
     def send_request(self, name, **arguments):
-        self.connection.sendall(json.dumps({"execute": name, "arguments": arguments}).encode() + b"\n")
+        self.connection.sendall(
+            json.dumps({"execute": name, "arguments": arguments}).encode() + b"\n"
+        )
 
     def read_response(self, name):
         line = self.reader.readline()
@@ -241,7 +294,11 @@ class GuestAgent:
         while time.monotonic() < deadline:
             status = self.request("guest-exec-status", pid=pid)
             if status["exited"]:
-                if status.get("exitcode") != 0 or status.get("out-truncated") or status.get("err-truncated"):
+                if (
+                    status.get("exitcode") != 0
+                    or status.get("out-truncated")
+                    or status.get("err-truncated")
+                ):
                     # Never expose guest inputs, command arguments or output in diagnostics.
                     raise RuntimeError(f"Guest command {path} failed: {status.get('exitcode')}")
                 return base64.b64decode(status.get("out-data", "")).decode()
@@ -261,18 +318,36 @@ def check_agent_boot(agent, *, immutable_seed=False):
 
 
 @contextmanager
-def agent_vm(command, *, path, console, detect_failure, stage, timeout,
-             immutable_seed=False, builder=False, **options):
+def agent_vm(
+    command,
+    *,
+    path,
+    console,
+    detect_failure,
+    stage,
+    timeout,
+    immutable_seed=False,
+    builder=False,
+    **options,
+):
     """Synchronize once and yield a ready guest within the original boot budget."""
     if immutable_seed and builder:
         raise ValueError("A builder cannot be a rental test")
     # The process can have a different working directory than the controller.
     address = os.path.relpath(path, options.get("cwd"))
-    command = [*command, "-chardev", f"socket,id=qga,path={address},server=on,wait=off",
-               "-device", "virtio-serial",
-               "-device", "virtserialport,chardev=qga,name=org.qemu.guest_agent.0"]
-    with (managed_process(command, role="guest", stage=stage, **options) as process,
-          socket.socket(socket.AF_UNIX) as connection):
+    command = [
+        *command,
+        "-chardev",
+        f"socket,id=qga,path={address},server=on,wait=off",
+        "-device",
+        "virtio-serial",
+        "-device",
+        "virtserialport,chardev=qga,name=org.qemu.guest_agent.0",
+    ]
+    with (
+        managed_process(command, role="guest", stage=stage, **options) as process,
+        socket.socket(socket.AF_UNIX) as connection,
+    ):
         deadline = time.monotonic() + timeout
         connection.settimeout(2)
 

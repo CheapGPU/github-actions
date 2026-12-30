@@ -2,7 +2,6 @@
 
 import subprocess
 
-
 # Retain the clean QEMU exit budget used by the Guest Agent fixtures.
 QEMU_EXIT_TIMEOUT_SECONDS = 90
 
@@ -22,7 +21,9 @@ class VmPhases:
         self.boot_seconds = boot_seconds
         self.phase = "reboot" if reboot else "boot"
         self.starts = {self.phase: now}
-        self.deadline = min(overall_deadline, now + (QEMU_EXIT_TIMEOUT_SECONDS if reboot else boot_seconds))
+        self.deadline = min(
+            overall_deadline, now + (QEMU_EXIT_TIMEOUT_SECONDS if reboot else boot_seconds)
+        )
 
     def advance(self, phase, now):
         """Record a boundary once. The overall deadline can only shorten a phase."""
@@ -31,12 +32,15 @@ class VmPhases:
         if self.phase == "reboot":
             if phase != "boot":
                 return False
-        elif phase not in {
-            "boot": ("test", "finalize", "shutdown"),
-            "test": ("finalize", "shutdown"),
-            "finalize": ("shutdown",),
-            "shutdown": (),
-        }[self.phase]:
+        elif (
+            phase
+            not in {
+                "boot": ("test", "finalize", "shutdown"),
+                "test": ("finalize", "shutdown"),
+                "finalize": ("shutdown",),
+                "shutdown": (),
+            }[self.phase]
+        ):
             return False
         self.phase = phase
         self.starts[phase] = now
@@ -52,8 +56,10 @@ class VmPhases:
     def durations(self, now):
         """Return only observed phases and elapsed seconds, in observation order."""
         boundaries = [*self.starts.values(), now]
-        return {name: round(boundaries[i + 1] - start, 3)
-                for i, (name, start) in enumerate(self.starts.items())}
+        return {
+            name: round(boundaries[i + 1] - start, 3)
+            for i, (name, start) in enumerate(self.starts.items())
+        }
 
 
 def shutdown_qemu(agent, process):

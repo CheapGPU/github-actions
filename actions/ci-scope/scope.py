@@ -4,11 +4,10 @@ import fnmatch
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
-
+from pathlib import Path, PurePosixPath
 
 SHA = re.compile(r"[a-f0-9]{40}")
 JOB = re.compile(r"[a-z][a-z0-9-]*")
@@ -18,31 +17,53 @@ def load_policy(path):
     raw = Path(path).read_bytes()
     policy = json.loads(raw)
     keys = {"version", "main_branch", "jobs", "rules", "always_run_on_main_push", "gated_jobs"}
-    if (not isinstance(policy, dict) or set(policy) != keys
-            or type(policy["version"]) is not int or policy["version"] != 1):
+    if (
+        not isinstance(policy, dict)
+        or set(policy) != keys
+        or type(policy["version"]) is not int
+        or policy["version"] != 1
+    ):
         raise ValueError("unsupported CI scope policy")
     jobs = policy["jobs"]
-    if (not isinstance(jobs, list) or not jobs or len(set(jobs)) != len(jobs)
-            or any(not isinstance(job, str) or not JOB.fullmatch(job) for job in jobs)):
+    if (
+        not isinstance(jobs, list)
+        or not jobs
+        or len(set(jobs)) != len(jobs)
+        or any(not isinstance(job, str) or not JOB.fullmatch(job) for job in jobs)
+    ):
         raise ValueError("scope jobs must be unique job identifiers")
     if not isinstance(policy["main_branch"], str) or not policy["main_branch"]:
         raise ValueError("main_branch is required")
     for field in ("always_run_on_main_push", "gated_jobs"):
         values = policy[field]
-        if (not isinstance(values, list) or len(set(values)) != len(values)
-                or not set(values) <= set(jobs)):
+        if (
+            not isinstance(values, list)
+            or len(set(values)) != len(values)
+            or not set(values) <= set(jobs)
+        ):
             raise ValueError(f"{field} must name unique scope jobs")
     if not isinstance(policy["rules"], list):
         raise ValueError("scope rules must be a list")
     for rule in policy["rules"]:
         if not isinstance(rule, dict) or set(rule) != {"patterns", "jobs", "reason"}:
             raise ValueError("each scope rule needs patterns, jobs and a reason")
-        if (not isinstance(rule["patterns"], list) or not rule["patterns"]
-                or any(not isinstance(pattern, str) or not pattern or pattern.startswith("/")
-                       or ".." in PurePosixPath(pattern).parts for pattern in rule["patterns"])):
+        if (
+            not isinstance(rule["patterns"], list)
+            or not rule["patterns"]
+            or any(
+                not isinstance(pattern, str)
+                or not pattern
+                or pattern.startswith("/")
+                or ".." in PurePosixPath(pattern).parts
+                for pattern in rule["patterns"]
+            )
+        ):
             raise ValueError("scope patterns must be relative paths")
-        if (not isinstance(rule["jobs"], list) or len(set(rule["jobs"])) != len(rule["jobs"])
-                or not set(rule["jobs"]) <= set(jobs)):
+        if (
+            not isinstance(rule["jobs"], list)
+            or len(set(rule["jobs"])) != len(rule["jobs"])
+            or not set(rule["jobs"]) <= set(jobs)
+        ):
             raise ValueError("scope rule names unknown jobs")
         if not isinstance(rule["reason"], str) or not rule["reason"].strip():
             raise ValueError("each scope rule needs a review reason")
@@ -53,8 +74,13 @@ def validate_files(files):
     if not isinstance(files, list) or len(files) != len(set(files)):
         raise ValueError("changed files must be a unique list")
     for name in files:
-        if (not isinstance(name, str) or not name or name.startswith("/")
-                or ".." in PurePosixPath(name).parts or "\x00" in name):
+        if (
+            not isinstance(name, str)
+            or not name
+            or name.startswith("/")
+            or ".." in PurePosixPath(name).parts
+            or "\x00" in name
+        ):
             raise ValueError("changed file is not a repository-relative path")
 
 
@@ -64,7 +90,9 @@ def classify(policy, files, event_name, ref, full=False, *, scoped_merge_group=F
         return {job: True for job in policy["jobs"]}, "merge-group-validation"
     selected = set()
     reason = "scoped-diff"
-    supported = ("pull_request", "push", "merge_group") if scoped_merge_group else ("pull_request", "push")
+    supported = (
+        ("pull_request", "push", "merge_group") if scoped_merge_group else ("pull_request", "push")
+    )
     if full or not files or event_name not in supported:
         selected.update(policy["jobs"])
         reason = "full-validation" if full or event_name not in supported else "empty-diff"
@@ -124,7 +152,9 @@ def select(policy, event_name, ref, revision, event_path):
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         # Missing evidence cannot justify skipping any work.
         files = None
-    return classify(policy, files or [], event_name, ref, full=files is None, scoped_merge_group=True)
+    return classify(
+        policy, files or [], event_name, ref, full=files is None, scoped_merge_group=True
+    )
 
 
 if __name__ == "__main__":
@@ -132,8 +162,13 @@ if __name__ == "__main__":
     if path.is_absolute() or not path.resolve().is_relative_to(Path.cwd()):
         raise ValueError("scope policy must be inside the candidate checkout")
     policy, _ = load_policy(path)
-    jobs, reason = select(policy, os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_REF"],
-                          os.environ["GITHUB_SHA"], os.environ["GITHUB_EVENT_PATH"])
+    jobs, reason = select(
+        policy,
+        os.environ["GITHUB_EVENT_NAME"],
+        os.environ["GITHUB_REF"],
+        os.environ["GITHUB_SHA"],
+        os.environ["GITHUB_EVENT_PATH"],
+    )
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print("selection=" + json.dumps(jobs, separators=(",", ":")), file=output)
     print(f"CI scope {reason}: {json.dumps(jobs)}")
