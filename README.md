@@ -83,6 +83,20 @@ with libvirt and SMBIOS mode `sysinfo`. Both values use a
 for that VM. They require systemd 256 or newer and leave the guest's network
 configuration and the hypervisor's forwarding policy unchanged.
 
+### Scheduled updates on disposable Ubuntu disks
+
+Include the profile module's `MASK_APT_TIMERS` as one entry in NoCloud
+`bootcmd` on each disposable Ubuntu test disk, including nested guests.
+Run the shell fragment `CHECK_APT_TIMERS` before starting the workload or
+reporting readiness on each boot. Propagate a failed check through the
+guest's normal result path. A failed cloud-init boot command alone may
+still let later modules run.
+
+These settings prevent a missed daily package update from starting during
+a test or holding a shutdown inhibitor. Explicit APT commands and services
+remain available. Keep the runner, published images and production seeds
+unchanged.
+
 ### Preparing memory for a nested VM
 
 Set the SMBIOS type 1 SKU to the module's `NESTED_VM_SKU` only on a disposable
