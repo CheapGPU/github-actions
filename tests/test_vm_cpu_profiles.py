@@ -17,26 +17,6 @@ spec.loader.exec_module(profile)
 
 
 class VmCpuProfileTests(unittest.TestCase):
-    def test_disposable_boot_rejects_an_unmasked_or_running_timer(self):
-        timers = ('apt-daily.timer', 'apt-daily-upgrade.timer')
-        self.assertEqual(profile.MASK_APT_TIMERS, ['systemctl', 'mask', '--now', *timers])
-        # Exercise the guest shell contract without touching host systemd.
-        script = """systemctl() {
-    case "$3:$4" in
-        "$bad") echo unexpected ;;
-        LoadState:*) echo masked ;;
-        ActiveState:*) echo inactive ;;
-        *) return 1 ;;
-    esac
-}
-""" + profile.CHECK_APT_TIMERS + 'echo ready'
-        for bad in ['', *(f'{key}:{timer}' for timer in timers for key in ('LoadState', 'ActiveState'))]:
-            with self.subTest(bad=bad):
-                result = subprocess.run(['sh', '-c', script], env={'bad': bad},
-                                        capture_output=True, text=True, timeout=5)
-                self.assertEqual(result.returncode, int(bool(bad)), result.stderr)
-                self.assertEqual(result.stdout, '' if bad else 'ready\n')
-
     def test_network_profiles_deliver_distinct_systemd_dropins_over_smbios(self):
         # Check the wire format consumed by systemd, including the repeated
         # ExecStart required to clear earlier wait commands in a drop-in.

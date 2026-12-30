@@ -4,9 +4,14 @@ outputs:
   script:
     description: Absolute path to the Python profile and diagnostic commands.
     value: ${{ steps.profile.outputs.script }}
+  runtime:
+    description: Shared disposable VM test runtime.
+    value: ${{ steps.profile.outputs.runtime }}
 runs:
   using: composite
   steps:
     - id: profile
       shell: bash
-      run: printf 'script=%s/vm_cpu_profiles.py\n' "$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+      run: |
+        printf 'script=%s/vm_cpu_profiles.py\n' "$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
+        printf 'runtime=%s/vm_test.py\n' "$GITHUB_ACTION_PATH" >> "$GITHUB_OUTPUT"
