@@ -12,6 +12,14 @@ runner packages. The calling workflow owns KVM device permissions and runner
 selection. `actions/setup-ubuntu-mirror` selects the same archive for jobs that
 only need to change the APT mirror.
 
+For a workflow that can reschedule a case, set `apt-download-seconds` to a
+positive integer. This bounds the combined APT refresh and package fetch on
+the runner. Installation runs separately with downloads disabled. The action
+returns `ready` after setup. On deadline expiry it returns `runner-apt-timeout`
+without installing software. The caller must then skip the workload and return
+that result to the scheduler. APT errors and installation failures fail the
+step. Leave the input empty for callers without a scheduler.
+
 Before installing packages, `setup-libvirt` emits one `VM_RUNNER` record with
 the runner-visible CPU vendor and model, kernel, CPU affinity and cgroup limits,
 and the current job user's KVM device access. Both setup modes report it. A
@@ -91,7 +99,7 @@ It leaves the kernel's huge page policy and the domain XML unchanged.
 These operations affect every process in the outer VM. Never mark a runner,
 shared host or customer VM for this operation.
 
-## Retry a slow nested VM boot
+## Retry slow runner downloads or nested VM boot
 
 Call [nested-vm.yml](.github/workflows/nested-vm.yml) once per case. Supply
 the runner label, per-job timeout, checkpoint, scenario and original build
@@ -103,8 +111,13 @@ Each job checks out the same commit and runs its
 
 | Checkpoint | Eligible timeout | Action result |
 | --- | --- | --- |
+| `runner-apt` | Runner APT download budget expires | `runner-apt-timeout` |
 | `first-pci` | First PCI wait exceeds the supplied 60 seconds | `first-pci-timeout` |
 | `first-boot` | First inner guest misses the test's own boot readiness deadline | `first-boot-timeout` |
+
+A `first-pci` case may also return `runner-apt-timeout` during setup. Both
+timeouts count toward the same three attempts. Guest package downloads and
+test failures never qualify for a runner download retry.
 
 The action must confirm cleanup and preserve diagnostics before reporting
 a timeout. Keep the original overall deadline. Return `passed` only after

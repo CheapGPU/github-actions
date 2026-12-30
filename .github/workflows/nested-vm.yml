@@ -1,10 +1,10 @@
-name: Nested VM acceptance
+name: VM acceptance
 
 on:
   workflow_call:
     inputs:
       checkpoint:
-        description: First nested milestone (first-pci or first-boot).
+        description: Timeout eligible for a new runner (runner-apt, first-pci or first-boot).
         type: string
         required: true
       revision:
@@ -42,13 +42,13 @@ jobs:
     outputs: &decision
       retry: ${{ steps.decision.outputs.retry }}
     steps: &attempt
-      - name: Validate the nested checkpoint and immutable checkout
+      - name: Validate the VM checkpoint and immutable checkout
         shell: bash
         env:
           MILESTONE: ${{ inputs.checkpoint }}
           REVISION: ${{ inputs.revision || github.sha }}
         run: |
-          [[ "$MILESTONE" == first-pci || "$MILESTONE" == first-boot ]]
+          [[ "$MILESTONE" == runner-apt || "$MILESTONE" == first-pci || "$MILESTONE" == first-boot ]]
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,19 +79,24 @@ jobs:
           if [[ "$OUTCOME" != success ]]; then
             exit 1
           fi
+          # A VFIO case may exhaust its runner download budget before boot.
+          # Both checkpoints share the same three attempts.
+          if [[ "$CHECKPOINT" == first-pci && "$RESULT" == runner-apt-timeout ]]; then
+            CHECKPOINT=runner-apt
+          fi
           case "$RESULT" in
             passed) ;;
             "$CHECKPOINT-timeout")
               if [[ "$GITHUB_JOB" != first && "$GITHUB_JOB" != second ]]; then
-                echo '::error::Nested VM checkpoint timed out on all three runners.'
+                echo "::error::${CHECKPOINT} timed out on the final runner (three attempts exhausted)."
                 exit 1
               fi
-              echo '::warning::Nested VM checkpoint timed out. Retrying this case on a fresh runner.'
+              echo "::warning::${CHECKPOINT} timed out. Retrying this case on a fresh runner."
               echo 'VM_CONSOLE_RETRY=true' >> "$GITHUB_ENV"
               echo 'retry=true' >> "$GITHUB_OUTPUT"
               ;;
             *)
-              echo '::error::Missing or invalid nested VM acceptance result.'
+              echo '::error::Missing or invalid VM acceptance result.'
               exit 1
               ;;
           esac

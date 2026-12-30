@@ -10,13 +10,23 @@ inputs:
   packages:
     description: Extra Ubuntu package names on one line, separated by spaces.
     default: ''
+  apt-download-seconds:
+    description: Combined runner index and archive download budget for workflows that handle a runner-apt-timeout result.
+    default: ''
+outputs:
+  result:
+    description: ready after installation, or runner-apt-timeout when the caller requested a download budget.
+    value: ${{ steps.install.outputs.result }}
 runs:
   using: composite
   steps:
     - name: Install native Ubuntu virtualization tools
+      id: install
       shell: bash
       env:
+        APT_DOWNLOAD_SECONDS: ${{ inputs.apt-download-seconds }}
         MODE: ${{ inputs.mode }}
         FORCE_IPV4: ${{ inputs.force-ipv4 }}
         PACKAGES: ${{ inputs.packages }}
-      run: bash "$GITHUB_ACTION_PATH/install.sh" "$MODE" "$FORCE_IPV4" "$PACKAGES"
+      run: |
+        bash "$GITHUB_ACTION_PATH/install.sh" "$MODE" "$FORCE_IPV4" "$PACKAGES"

@@ -21,7 +21,7 @@ jobs:
   nested-retry:
     strategy:
       matrix:
-        checkpoint: [first-pci, first-boot]
+        checkpoint: [first-pci, first-boot, runner-apt]
     uses: ./.github/workflows/nested-vm.yml
     with:
       runner: ubuntu-latest
