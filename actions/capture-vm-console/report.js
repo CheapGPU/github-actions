@@ -40,7 +40,10 @@ function reportFile(directory, file, redactor) {
         console.log('VM first failure record is empty.');
         return;
       }
-      result = spawnSync(redactor, ['--text', '-'], { stdio: [fd, 'pipe', 'pipe'], encoding: 'utf8' });
+      result = spawnSync(redactor, ['--text', '-'], {
+        stdio: [fd, 'pipe', 'pipe'],
+        encoding: 'utf8',
+      });
     } finally {
       fs.closeSync(fd);
     }
@@ -62,13 +65,16 @@ function reportFile(directory, file, redactor) {
 
 const directory = process.env.STATE_console_directory;
 const redactor = process.env.INPUT_REDACTOR;
-const files = fs.readdirSync(directory, { withFileTypes: true })
+const files = fs
+  .readdirSync(directory, { withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith('.log'))
   .map((entry) => entry.name)
   .sort();
 
 if (files.length > 0 && !redactor) {
-  console.log('VM console captured on the runner. Configure a redactor to include excerpts in the job log.');
+  console.log(
+    'VM console captured on the runner. Configure a redactor to include excerpts in the job log.',
+  );
 }
 
 if (redactor) {
@@ -85,7 +91,11 @@ if (redactor) {
       try {
         reportFile(directory, file, redactor);
       } catch {
-        console.log(file === firstFailure ? 'VM first failure record could not be read.' : 'VM console could not be read.');
+        console.log(
+          file === firstFailure
+            ? 'VM first failure record could not be read.'
+            : 'VM console could not be read.',
+        );
       }
     }
   } finally {
