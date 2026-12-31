@@ -2,6 +2,10 @@
 
 Reusable GitHub Actions for CI workflows.
 
+From the repository root, use the Node.js version in `.nvmrc` and run
+`npm ci`, `npm run format:check` and `npm run lint`. The VM console scripts
+and tests use CommonJS.
+
 ## Set up native QEMU or libvirt
 
 `actions/setup-libvirt` installs QEMU on disposable Ubuntu x86-64 runners and

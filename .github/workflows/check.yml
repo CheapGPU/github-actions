@@ -42,6 +42,16 @@ jobs:
         with:
           ruff-executable: .venv/bin/ruff
 
+      - name: Set up Node.js for JavaScript checks
+        uses: tonypottera24/github-actions/actions/setup-node@55110332e8c3bd7a39fe822ae851985241876178
+        with:
+          node-version-file: .nvmrc
+          cache-dependency-path: package-lock.json
+      - name: Install locked JavaScript check dependencies
+        run: npm ci
+      - name: Check JavaScript formatting and lint
+        uses: tonypottera24/github-actions/actions/check-node-quality@597c20c8a7afdc49059525b2cbbd07bed8c962dc
+
       - uses: ./actions/setup-diagnostic-redaction
       - run: node --test tests/capture-vm-console.test.js
       - run: python3 -m unittest discover -s tests
