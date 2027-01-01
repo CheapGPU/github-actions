@@ -14,20 +14,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Python and uv for lint
-        id: lint-python
+      - name: Set up Python and uv for checks
+        id: checks-python
         uses: tonypottera24/github-actions/actions/setup-python@4448b26157de486a462736e84307fb5efcdbcab2
         with:
           python-version: '3.12'
           # Keep the runner's interpreter available to the other steps.
           update-environment: 'false'
-          cache-lockfiles: requirements-lint.txt
-      - name: Install the locked linter
+          cache-lockfiles: requirements-ci.txt
+      - name: Install locked Python check dependencies
         env:
-          UV_PYTHON: ${{ steps.lint-python.outputs.python-path }}
+          UV_PYTHON: ${{ steps.checks-python.outputs.python-path }}
         run: |
           uv venv --no-python-downloads .venv
-          uv pip sync --python .venv/bin/python --require-hashes requirements-lint.txt
+          uv pip sync --python .venv/bin/python --require-hashes requirements-ci.txt
       - name: Check Python formatting and lint
         uses: tonypottera24/github-actions/actions/check-python-quality@d59a3c4b2a7b2e40676744bdf70c6e36f1426256
         with:
@@ -45,7 +45,15 @@ jobs:
 
       - uses: ./actions/setup-diagnostic-redaction
       - run: node --test tests/capture-vm-console.test.js
-      - run: python3 -m unittest discover -s tests
+      - name: Run Python unit tests
+        id: measured
+        uses: tonypottera24/github-actions/actions/run-python-coverage@50aa0e557da897fbbbe67d610a9777fdee46a37c
+        with:
+          arguments: '["discover", "-s", "tests"]'
+      - name: Report Python coverage
+        uses: tonypottera24/github-actions/actions/report-python-coverage@50aa0e557da897fbbbe67d610a9777fdee46a37c
+        with:
+          data-file: ${{ steps.measured.outputs.data-file }}
 
   nested-retry:
     strategy:
