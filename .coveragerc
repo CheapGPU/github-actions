@@ -1,0 +1,14 @@
+[run]
+source =
+    actions/capture-vm-console
+    actions/check-tool-versions
+    actions/ci-scope
+    actions/setup-diagnostic-redaction
+    actions/setup-ubuntu-mirror
+    actions/vm-cpu-profiles
+omit =
+    */test_*.py
+    */.venv/*
+
+[report]
+precision = 2
