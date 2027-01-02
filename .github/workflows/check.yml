@@ -14,6 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: tonypottera24/github-actions/actions/check-workflow-quality@5e29879fd6e9334edab03d6f9c7ab16765c261c2
       - name: Set up Python and uv for checks
         id: checks-python
         uses: tonypottera24/github-actions/actions/setup-python@4448b26157de486a462736e84307fb5efcdbcab2
